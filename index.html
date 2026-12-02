@@ -3983,6 +3983,7 @@ input[type=text].calc-input.incorrect {
       'screen-homophones': "Menu des Homophones",
       'screen-participe-passe': "Menu du Participe passé",
       'screen-ortho-dictees': "Menu des Dictées",
+      'screen-ortho-copies-flash': "Menu des Copies flash",
       'screen-ortho-accord-participe': "Exercice : L'Accord parfait",
       'screen-ortho-participe-passe-texte': "Exercice : Détective des participes passés",
       'ortho_participe_texte': "Exercice : Détective des participes passés",
@@ -5207,6 +5208,13 @@ input[type=text].calc-input.incorrect {
     <button class="back-btn" onclick="showScreen('screen-orthographe');renderOrthographeMenu();">← Retour</button>
     <div class="page-title">🎧 Dictées</div>
     <div id="ortho-dictees-menu"></div>
+  </div>
+
+  <!-- SCREEN: Copies flash (ajoutées par l'enseignant) -->
+  <div id="screen-ortho-copies-flash" class="screen">
+    <button class="back-btn" onclick="showScreen('screen-orthographe');renderOrthographeMenu();">← Retour</button>
+    <div class="page-title">⚡ Copies flash</div>
+    <div id="ortho-copies-flash-menu"></div>
   </div>
 
   <!-- SCREEN: Participe passé -->
@@ -10721,7 +10729,7 @@ function doRenderStudentDetail(studentName, _retakesLoaded){
           <div class="bar-wrap"><div class="bar-fill" style="width:${r.pct}%;background:${c}"></div></div>
         </div>
         <div style="flex-shrink:0;display:flex;align-items:center;">
-          ${typeof dicteeResultBtn === 'function' ? dicteeResultBtn(r) : ''}${retakeBtn}${deleteSingleBtn}
+          ${typeof dicteeResultBtn === 'function' ? dicteeResultBtn(r) : ''}${typeof copieFlashResultBtn === 'function' ? copieFlashResultBtn(r) : ''}${retakeBtn}${deleteSingleBtn}
         </div>
       </div>`;
     });
@@ -11872,6 +11880,7 @@ const ACTIVITY_PARENTS = {
   'ortho_pluriels': 'francais-orthographe',
   'ortho_adjectifs_couleur': 'francais-orthographe',
   'ortho_dictees': 'francais-orthographe',
+  'ortho_copies_flash': 'francais-orthographe',
 
   'savoir_ecouter_1': 'francais-savoir_ecouter',
   'savoir_ecouter_2': 'francais-savoir_ecouter',
@@ -12230,6 +12239,18 @@ function _isActivityLockedImpl(id){
     }
     return false;
   }
+  // Copies flash : visibles ou masquées classe par classe (réglage enregistré avec la copie flash)
+  if (typeof id === 'string' && id.startsWith('copieflash_') && typeof copiesFlashCache === 'function') {
+    return !copieFlashVisible(copiesFlashCache()[id.slice(11)]);
+  }
+  // Carte « Copies flash » : masquée à la main, ou (élève) aucune copie flash visible ni proposée dans son plan
+  if (id === 'ortho_copies_flash') {
+    if (locked.includes('ortho_copies_flash')) return true;
+    if (typeof state !== 'undefined' && state.role === 'student' && typeof copiesFlashList === 'function') {
+      return !copiesFlashList().some(d => copieFlashVisible(d) || isProposedInPlan('copieflash_' + d.id));
+    }
+    return false;
+  }
   if (id === 'contes') {
     return locked.includes('conte_chatbotte') && locked.includes('conte_breme');
   }
@@ -12320,6 +12341,11 @@ function toggleActivity(id){
   // Dictées : visibilité enregistrée avec la dictée (Firebase « dictees »)
   if (typeof id === 'string' && id.startsWith('dictee_') && typeof dicteeToggleVisible === 'function') {
     dicteeToggleVisible(id.slice(7));
+    return;
+  }
+  // Copies flash : visibilité enregistrée avec la copie flash (Firebase « copies_flash »)
+  if (typeof id === 'string' && id.startsWith('copieflash_') && typeof cfToggleVisible === 'function') {
+    cfToggleVisible(id.slice(11));
     return;
   }
 
@@ -16053,6 +16079,7 @@ function renderOrthographeMenu(){
   const locked = getLockedActivities();
   const items = [
     {id:'ortho_dictees', screen:'screen-ortho-dictees', label:'Dictées', icon:'🎧', desc:'J\'écoute, j\'écris, je me relis et je me corrige', fn:'renderDicteesMenu'},
+    {id:'ortho_copies_flash', screen:'screen-ortho-copies-flash', label:'Copies flash', icon:'⚡', desc:'J\'observe une phrase, je la copie de mémoire, je me corrige', fn:'renderCopiesFlashMenu'},
     {id:'ortho_homophones', screen:'screen-homophones', label:'Homophones', icon:'<img src="assets/logos/subject_homophones.webp" class="w-full h-full object-contain" />', desc:'a/à/as, ou/où, ce/se...', fn:'renderHomophonesMenu'},
     {id:'ortho_participe_passe', screen:'screen-participe-passe', label:'Participe passé', icon:'<img src="assets/logos/subject_participe_passe.webp" class="w-full h-full object-contain" />', desc:'Accord du participe passé…', fn:'renderParticipePasseMenu'},
     {id:'ortho_pluriels', screen:'screen-ortho-pluriels', label:'Les Pluriels particuliers', icon:'<img src="assets/logos/subject_pluriels.webp" class="w-full h-full object-contain" />', desc:'Règles, exceptions, et exercices d\'entrainement', fn:null},
@@ -16688,6 +16715,324 @@ function dicteeShowResult(i){
     <div style="font-size:16px;line-height:1.9;">${ops.length ? dicteeTexteHTML(ops) : dEsc(D.texte1 || '')}</div>
     ${suite}
     <details style="margin-top:12px;font-size:14px;"><summary style="cursor:pointer;font-weight:700;">Texte de la dictée</summary><p style="margin-top:6px;line-height:1.6;">${dEsc(D.reference || '')}</p></details>
+  </div>`;
+  box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+  document.body.appendChild(box);
+}
+
+// ===== COPIES FLASH (ajoutées par l'enseignant depuis le site) =====
+// Firebase : copies_flash/{id} = { titre, phrases:[{texte, duree}, ×3], cree, modifie, visible:{classe:true} }
+// Exercice : fiches/copie_flash.html?id={id}  —  identifiant de résultat / plan de travail : « copieflash_{id} »
+// 3 phrases qui grandissent : observer X s → copier de mémoire → corriger une seule fois. Note : 10 − 0,5 × fautes qui restent.
+// Une copie flash est commune à toutes les classes ; elle est visible ou masquée classe par classe (masquée à la création).
+const CF_DUREE_DEFAUT = 10;
+let cfEditId = null;   // null = pas de formulaire ; '' = nouvelle copie flash ; sinon id modifié
+
+function copiesFlashCache(){
+  try { const c = JSON.parse(localStorage.getItem('lq_copies_flash_cache') || '{}'); return (c && typeof c === 'object') ? c : {}; }
+  catch(e){ return {}; }
+}
+function copiesFlashList(){
+  const c = copiesFlashCache();
+  return Object.keys(c).map(id => Object.assign({}, c[id], {id})).sort((a, b) => (a.cree || 0) - (b.cree || 0));
+}
+function cfPhrases(d){ const p = d && d.phrases; return p ? (Array.isArray(p) ? p : Object.values(p)) : []; }
+function copieFlashVisible(d, cls){ return !!(d && d.visible && d.visible[cls || getCurrentClassId()]); }
+
+let _cfLoading = null;
+function copiesFlashRefresh(){
+  if (_cfLoading) return _cfLoading;
+  _cfLoading = (async () => {
+    try {
+      if (!window.FB_waitAuth || !window.FB_get) return copiesFlashCache();
+      await window.FB_waitAuth(15000);
+      const snap = await window.FB_get(window.FB_ref(window.FB_DB, 'copies_flash'));
+      const val = snap.exists() ? (snap.val() || {}) : {};
+      localStorage.setItem('lq_copies_flash_cache', JSON.stringify(val));
+      window.__planAllIds = null; // la liste des exercices du plan doit inclure les nouvelles copies flash
+      const so = document.getElementById('screen-orthographe');
+      if (so && so.classList.contains('active') && typeof renderOrthographeMenu === 'function') renderOrthographeMenu();
+      return val;
+    } catch(e) { console.warn('Copies flash : liste non chargée', e); return copiesFlashCache(); }
+    finally { _cfLoading = null; }
+  })();
+  return _cfLoading;
+}
+window.copiesFlashRefresh = copiesFlashRefresh;
+window.addEventListener('load', () => { if (window.FB_authReady) window.FB_authReady.then(() => copiesFlashRefresh()); });
+
+// Appelée par fiches/copie_flash.html pour charger la copie flash
+window.copieFlashLoad = async function(id){
+  await window.FB_waitAuth(15000);
+  const m = await window.FB_get(window.FB_ref(window.FB_DB, 'copies_flash/' + id));
+  if (!m.exists()) return null;
+  const d = m.val();
+  return { titre: d.titre, phrases: cfPhrases(d) };
+};
+
+// Copies flash faites pendant cette session (le résultat met quelques secondes à revenir de Firebase)
+const _cfFaitesSession = {};
+window.copieFlashMarquerFaite = function(actId, r){ if (state.role === 'student') _cfFaitesSession[state.student + '|' + actId] = r; };
+function copieFlashResultat(actId){
+  if (state.role !== 'student') return null;
+  return getStudentResult(actId) || _cfFaitesSession[state.student + '|' + actId] || null;
+}
+
+function openCopieFlash(id, sourceScreen){
+  const d = copiesFlashCache()[id];
+  // L'élève peut refaire une copie flash autant de fois qu'il veut (comme les dictées) ; chaque essai = un résultat.
+  ficheViewerSourceScreen = sourceScreen || 'screen-ortho-copies-flash';
+  const titleEl = document.getElementById('fiche-viewer-title');
+  if (titleEl) titleEl.innerText = 'Copie flash : ' + (d ? d.titre : '');
+  const iframe = document.getElementById('fiche-viewer-iframe');
+  if (iframe) iframe.src = 'fiches/copie_flash.html?id=' + encodeURIComponent(id) + '&v=' + encodeURIComponent((d && d.modifie) || '');
+  showScreen('screen-fiche-viewer');
+}
+window.openCopieFlash = openCopieFlash;
+
+function renderCopiesFlashMenu(){
+  renderCopiesFlashMenuSync();
+  copiesFlashRefresh().then(() => { if (cfEditId === null) renderCopiesFlashMenuSync(); });
+}
+window.renderCopiesFlashMenu = renderCopiesFlashMenu;
+
+function renderCopiesFlashMenuSync(){
+  const menu = document.getElementById('ortho-copies-flash-menu');
+  if (!menu) return;
+  const isTeacher = state.role === 'teacher';
+  const cls = getCurrentClassId();
+  const list = copiesFlashList();
+  let html = '';
+
+  if (isTeacher) {
+    const clsName = (CLASSES[cls] && CLASSES[cls].name) || cls;
+    html += `<div class="card" style="padding:1rem 1.25rem;">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:220px;font-size:14px;color:var(--muted);">Ajoute tes copies flash ici : un titre et 3 phrases qui grandissent.
+          Une copie flash est <b>masquée</b> tant que tu ne la rends pas visible pour la classe (<b>${dEsc(clsName)}</b>) :
+          rends visible uniquement celle que les élèves doivent faire.</div>
+        ${cfEditId === null ? `<button class="btn btn-primary" onclick="cfEdit('')">➕ Nouvelle copie flash</button>` : ''}
+      </div>
+    </div>`;
+    if (cfEditId !== null) html += cfFormHTML();
+  }
+
+  let cards = '';
+  list.forEach(d => {
+    const actId = 'copieflash_' + d.id;
+    const visible = copieFlashVisible(d, cls);
+    if (!isTeacher && !visible && !isProposedInPlan(actId)) return;
+    const toggleBtn = isTeacher
+      ? `<button class="card-teacher-toggle ${visible ? 'btn-hide' : 'btn-show'}"
+           onclick="event.stopPropagation();cfToggleVisible('${d.id}');">
+           ${visible ? '🔒 Masquer' : '🔓 Réactiver'}
+         </button>` : '';
+    let badge = '';
+    if (!isTeacher) {
+      const r = copieFlashResultat(actId);
+      badge = r
+        ? `<div style="margin-top:6px;font-size:12px;font-weight:800;color:var(--green);">✅ Dernière note : ${dFmtNote(r.score)}/${r.total}</div><div style="font-size:11px;color:var(--muted);margin-top:2px;">🔁 Tu peux la refaire pour t'améliorer</div>`
+        : '<div style="font-size:11px;color:var(--muted);margin-top:4px;">⬜ Non faite</div>';
+    }
+    const ph = cfPhrases(d);
+    const tools = isTeacher
+      ? `<div style="font-size:12px;color:var(--text);margin-top:6px;line-height:1.35;text-align:left;">${ph.map((p, i) => `<div><b>${i + 1}.</b> ${dEsc(p.texte)} <span style="color:var(--muted)">(${p.duree || CF_DUREE_DEFAUT} s)</span></div>`).join('')}</div>
+         <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px;" onclick="event.stopPropagation()">
+           <button class="btn btn-sm" onclick="cfEdit('${d.id}')">✏️ Modifier</button>
+           <button class="btn btn-sm" onclick="cfDelete('${d.id}')">🗑️</button>
+         </div>
+         <div style="font-size:11px;color:var(--muted);margin-top:6px;">${visible ? '👁️ Visible pour la classe' : '🙈 Masquée pour la classe'}</div>` : '';
+    cards += `<div class="sub-subject-card active-card" onclick="openCopieFlash('${d.id}')" style="position:relative;${isTeacher && !visible ? 'opacity:.75;' : ''}">
+      ${toggleBtn}
+      <div class="sub-icon">⚡</div>
+      <div class="sub-title">${dEsc(d.titre)}</div>
+      <div class="sub-desc">3 phrases qui grandissent</div>
+      ${badge}${tools}
+    </div>`;
+  });
+  if (cards) html += '<div class="sub-subjects-grid">' + cards + '</div>';
+  else html += `<p style="color:var(--muted);text-align:center;padding:2rem">${isTeacher ? 'Aucune copie flash pour l\'instant. Clique sur « ➕ Nouvelle copie flash ».' : 'Aucune copie flash disponible pour le moment.'}</p>`;
+  menu.innerHTML = html;
+}
+
+/* ---------- Formulaire enseignant ---------- */
+function cfFormHTML(){
+  const d = cfEditId ? (copiesFlashCache()[cfEditId] || {}) : {};
+  const ph = cfPhrases(d);
+  const cls = getCurrentClassId();
+  const clsName = (CLASSES[cls] && CLASSES[cls].name) || cls;
+  const lab = 'display:block;font-weight:700;font-size:14px;margin:12px 0 4px;';
+  const inp = 'width:100%;padding:9px 12px;border:2px solid var(--border);border-radius:10px;font-size:15px;font-family:inherit;';
+  const cols = ['var(--purple)', 'var(--blue)', 'var(--green)'];
+  const ex = ['Ex. : Le petit chat dort.', 'Ex. : Le petit chat gris dort sur le canapé.', 'Ex. : Le petit chat gris dort sur le vieux canapé du salon.'];
+  const rows = [0, 1, 2].map(i => `
+    <div style="display:flex;align-items:center;gap:8px;margin:14px 0 4px;">
+      <span style="width:26px;height:26px;border-radius:50%;border:2px solid var(--border);background:${cols[i]};color:#fff;font-weight:800;display:inline-flex;align-items:center;justify-content:center;font-size:14px;">${i + 1}</span>
+      <b style="font-size:14px;">Phrase ${i + 1}</b>
+      ${i ? `<span style="font-size:12px;color:var(--muted);">— reprend la phrase ${i} avec quelques mots en plus</span>` : ''}
+      <span id="cf-c${i}" style="margin-left:auto;font-size:12px;color:var(--muted);font-weight:600;"></span>
+    </div>
+    <div style="display:flex;gap:10px;align-items:flex-end;">
+      <textarea id="cf-p${i}" style="${inp}height:58px;line-height:1.4;resize:vertical;flex:1;" spellcheck="true" placeholder="${ex[i]}" oninput="cfCheckForm()">${dEsc((ph[i] && ph[i].texte) || '')}</textarea>
+      <label style="display:flex;align-items:center;gap:5px;font-size:14px;font-weight:600;white-space:nowrap;">
+        <input type="number" id="cf-d${i}" min="3" max="60" step="1" value="${(ph[i] && ph[i].duree) || CF_DUREE_DEFAUT}" style="width:62px;padding:8px 6px;border:2px solid var(--border);border-radius:10px;font-size:15px;text-align:center;"> s
+      </label>
+    </div>`).join('');
+  return `<div class="card" id="cf-form" style="padding:1.1rem 1.25rem;">
+    <div class="card-title" style="margin-bottom:.25rem;">${cfEditId ? '✏️ Modifier la copie flash' : '➕ Nouvelle copie flash'}</div>
+    <div style="font-size:13px;color:var(--muted);">Écris chaque phrase exactement comme l'élève doit la copier (majuscule et ponctuation comprises). La durée = temps d'affichage de la phrase.</div>
+    <label style="${lab}" for="cf-titre">Titre</label>
+    <input id="cf-titre" style="${inp}" maxlength="80" placeholder="Ex. : Le petit chat" value="${dEsc(d.titre || '')}">
+    ${rows}
+    <div id="cf-warn" style="margin-top:10px;font-size:13px;"></div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px;font-weight:600;">
+      <input type="checkbox" id="cf-visible" ${copieFlashVisible(d, cls) ? 'checked' : ''} style="width:18px;height:18px;"> Visible pour les élèves de la classe (${dEsc(clsName)})
+    </label>
+    <div id="cf-msg" style="margin-top:10px;font-size:14px;font-weight:600;"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap;">
+      <button class="btn" type="button" onclick="cfEdit(null)">Annuler</button>
+      <button class="btn btn-primary" type="button" id="cf-save" onclick="cfSave()">💾 Enregistrer</button>
+    </div>
+  </div>`;
+}
+function cfEdit(id){
+  cfEditId = id;
+  renderCopiesFlashMenuSync();
+  if (id !== null) {
+    cfCheckForm();
+    const f = document.getElementById('cf-form');
+    if (f) f.scrollIntoView({behavior:'smooth', block:'start'});
+  }
+}
+function cfMots(s){ return (String(s || '').normalize('NFC').replace(/[’]/g, "'").match(/[A-Za-zÀ-ÿŒœÆæ0-9]+(?:['\-][A-Za-zÀ-ÿŒœÆæ0-9]+)*/g) || []); }
+// Avertissement (non bloquant) : chaque phrase doit reprendre la précédente et ajouter au moins un mot
+function cfCheckForm(){
+  const ph = [0, 1, 2].map(i => { const e = document.getElementById('cf-p' + i); return e ? e.value.trim() : ''; });
+  ph.forEach((p, i) => { const c = document.getElementById('cf-c' + i); if (c) { const n = cfMots(p).length; c.textContent = p ? n + ' mot' + (n > 1 ? 's' : '') : ''; } });
+  const warns = [];
+  for (let i = 1; i < 3; i++) {
+    if (!ph[i - 1] || !ph[i]) continue;
+    const a = cfMots(ph[i - 1]), b = cfMots(ph[i]);
+    // Mots de la phrase précédente retrouvés dans le même ordre dans la suivante (la 1re majuscule peut changer)
+    const lost = []; let j = 0;
+    a.forEach((w, k) => {
+      const eq = x => x === w || (k === 0 && x.toLowerCase() === w.toLowerCase());
+      let f = j; while (f < b.length && !eq(b[f])) f++;
+      if (f < b.length) j = f + 1; else lost.push(w);
+    });
+    if (lost.length) warns.push(`La phrase ${i + 1} ne reprend pas exactement la phrase ${i} : ${lost.map(x => '« ' + dEsc(x) + ' »').join(', ')}.`);
+    else if (b.length <= a.length) warns.push(`La phrase ${i + 1} n'ajoute aucun mot à la phrase ${i}.`);
+  }
+  const box = document.getElementById('cf-warn');
+  if (!box) return;
+  box.innerHTML = warns.length
+    ? `<div style="background:var(--amber-light,#FEF3E2);border:2px solid var(--amber,#C97B1A);color:#7a4a0c;border-radius:10px;padding:6px 10px;font-weight:600;">⚠️ ${warns.join('<br>⚠️ ')}<br><span style="font-weight:500;">Tu peux quand même enregistrer si c'est voulu.</span></div>`
+    : (ph.every(Boolean) ? '<span style="color:var(--green);font-weight:600;">✅ Chaque phrase reprend la précédente avec des mots en plus.</span>' : '');
+}
+function cfMsg(txt, ok){
+  const m = document.getElementById('cf-msg');
+  if (m) { m.textContent = txt; m.style.color = ok ? 'var(--green)' : (ok === false ? 'var(--red)' : 'var(--muted)'); }
+}
+async function cfSave(){
+  const titre = (document.getElementById('cf-titre').value || '').trim();
+  const phrases = [0, 1, 2].map(i => ({
+    texte: (document.getElementById('cf-p' + i).value || '').trim().replace(/\s+/g, ' '),
+    duree: Math.min(60, Math.max(3, Math.round(+document.getElementById('cf-d' + i).value || CF_DUREE_DEFAUT)))
+  }));
+  const visible = document.getElementById('cf-visible').checked;
+  if (!titre) return cfMsg('⚠️ Donne un titre à la copie flash.', false);
+  const vide = phrases.findIndex(p => !cfMots(p.texte).length);
+  if (vide >= 0) return cfMsg(`⚠️ Écris la phrase ${vide + 1}.`, false);
+  if (!window.FB_isTeacher) return cfMsg('⚠️ Tu dois être connecté avec ton compte enseignant pour enregistrer une copie flash.', false);
+  const btn = document.getElementById('cf-save'); if (btn) btn.disabled = true;
+  cfMsg('⏳ Enregistrement en cours…');
+  const id = cfEditId || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5));
+  const old = copiesFlashCache()[id] || {};
+  const cls = getCurrentClassId();
+  const vis = Object.assign({}, old.visible || {});
+  if (visible) vis[cls] = true; else delete vis[cls];
+  const meta = { titre, phrases, cree: old.cree || Date.now(), modifie: Date.now(), visible: vis };
+  try {
+    await window.FB_waitAuth(15000);
+    await window.FB_set(window.FB_ref(window.FB_DB, 'copies_flash/' + id), meta);
+    const c = copiesFlashCache(); c[id] = meta; localStorage.setItem('lq_copies_flash_cache', JSON.stringify(c));
+    window.__planAllIds = null;
+    cfEditId = null;
+    renderCopiesFlashMenuSync();
+  } catch(e) {
+    console.error('Copie flash non enregistrée', e);
+    if (btn) btn.disabled = false;
+    cfMsg('⚠️ La copie flash n\'a pas pu être enregistrée' + (/permission/i.test(String(e && (e.code || e.message))) ? ' : accès refusé par Firebase (règles « copies_flash » à publier, ou compte enseignant non connecté).' : ' (connexion internet ?).'), false);
+  }
+}
+async function cfToggleVisible(id){
+  const d = copiesFlashCache()[id]; if (!d) return;
+  return cfSetVisible(id, !copieFlashVisible(d, getCurrentClassId()));
+}
+// Rend une copie flash visible (true) ou masquée (false) pour la classe en cours
+async function cfSetVisible(id, now, silent){
+  const cls = getCurrentClassId();
+  const c = copiesFlashCache(); const d = c[id]; if (!d) return;
+  if (copieFlashVisible(d, cls) === !!now) return;
+  try {
+    await window.FB_waitAuth(15000);
+    await window.FB_set(window.FB_ref(window.FB_DB, 'copies_flash/' + id + '/visible/' + cls), now ? true : null);
+    d.visible = Object.assign({}, d.visible || {}); if (now) d.visible[cls] = true; else delete d.visible[cls];
+    localStorage.setItem('lq_copies_flash_cache', JSON.stringify(c));
+  } catch(e) { if (!silent) alert('La visibilité n\'a pas pu être changée (connexion ou compte enseignant).'); else throw e; }
+  if (!silent) { renderCopiesFlashMenuSync(); dicteeRefreshGestion(); }
+}
+async function cfDelete(id){
+  const d = copiesFlashCache()[id]; if (!d) return;
+  if (!confirm(`Supprimer définitivement la copie flash « ${d.titre} » ?\nLes résultats déjà obtenus par les élèves restent visibles.`)) return;
+  try {
+    await window.FB_waitAuth(15000);
+    await window.FB_remove(window.FB_ref(window.FB_DB, 'copies_flash/' + id));
+    const c = copiesFlashCache(); delete c[id]; localStorage.setItem('lq_copies_flash_cache', JSON.stringify(c));
+    window.__planAllIds = null;
+    if (cfEditId === id) cfEditId = null;
+  } catch(e) { alert('La copie flash n\'a pas pu être supprimée (connexion ou compte enseignant).'); }
+  renderCopiesFlashMenuSync();
+}
+
+/* ---------- Page enseignant : détail d'un résultat de copie flash ---------- */
+const _cfResultats = [];
+function copieFlashResultBtn(r){
+  if (!r || !r.copieFlash) return '';
+  const i = _cfResultats.push(r) - 1;
+  return `<button onclick="event.stopPropagation(); copieFlashShowResult(${i})" title="Voir les copies et la correction de l'élève" style="background:var(--purple-light);color:var(--purple);border:1px solid var(--purple);border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;margin-left:6px;">📝 Voir</button>`;
+}
+function copieFlashShowResult(i){
+  const r = _cfResultats[i]; if (!r) return;
+  const C = r.copieFlash || {};
+  const phrases = Array.isArray(C.phrases) ? C.phrases : (C.phrases ? Object.values(C.phrases) : []);
+  const th = 'style="text-align:left;font-size:11px;text-transform:uppercase;color:var(--muted);padding:4px 6px;border-bottom:2px solid var(--border);"';
+  const cols = ['var(--purple)', 'var(--blue)', 'var(--green)'];
+  const blocs = phrases.map((P, k) => {
+    const ops = Array.isArray(P.ops) ? P.ops : (P.ops ? Object.values(P.ops) : []);
+    const corr = Array.isArray(P.corrections) ? P.corrections : (P.corrections ? Object.values(P.corrections) : []);
+    const rows = corr.map(c => `<tr><td>${dEsc(c.type)}</td><td><b>${dEsc(c.attendu) || '—'}</b></td><td>${dEsc(c.avant) || '<i>(rien)</i>'}</td>
+      <td>${dEsc(c.apres) || (c.type && /en trop/.test(c.type) ? '<i>(effacé)</i>' : '<i>(rien)</i>')}</td><td>${c.ok ? '✅' : '❌'}</td></tr>`).join('');
+    return `<div style="border:2px solid var(--border);border-left:10px solid ${cols[k] || 'var(--purple)'};border-radius:12px;padding:8px 12px;margin-top:10px;">
+      <div style="font-family:'Fredoka',sans-serif;font-weight:600;font-size:16px;">Phrase ${k + 1} — ${P.fautes || 0} faute${(P.fautes || 0) > 1 ? 's' : ''} au 1er coup, ${P.restantes || 0} qui reste${(P.restantes || 0) > 1 ? 'nt' : ''}</div>
+      <div style="font-size:13px;color:var(--muted);margin-top:2px;">${dEsc(P.reference || '')}</div>
+      <div style="font-size:16px;line-height:1.9;margin-top:4px;">${ops.length ? dicteeTexteHTML(ops) : dEsc(P.texte1 || '')}</div>
+      ${corr.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:4px;"><tr><th ${th}>Type</th><th ${th}>Attendu</th><th ${th}>Écrit</th><th ${th}>Corrigé en</th><th ${th}></th></tr>${rows}</table></div>` : ''}
+    </div>`;
+  }).join('');
+  const box = document.createElement('div');
+  box.id = 'cf-result-modal';
+  box.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(26,26,46,.45);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto;';
+  box.innerHTML = `<div class="card" style="max-width:760px;width:100%;margin:0;position:relative;">
+    <button class="btn btn-sm" style="position:absolute;top:12px;right:12px;" onclick="document.getElementById('cf-result-modal').remove()">✕ Fermer</button>
+    <div style="font-family:'Fredoka',sans-serif;font-weight:700;font-size:20px;padding-right:90px;">${dEsc(r.bookTitle || 'Copie flash')}</div>
+    <div style="font-size:13px;color:var(--muted);margin:2px 0 10px;">${dEsc(r.student)} · ${dEsc(resultDate(r))} ${dEsc(resultTime(r))}</div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <span style="font-family:'Fredoka',sans-serif;font-weight:700;font-size:28px;background:#FFE27A;border:3px solid var(--border);border-radius:12px;padding:2px 10px;">${dFmtNote(r.score)} <span style="font-size:16px;">/ ${r.total}</span></span>
+      <span style="font-weight:700;">Note après correction <span style="font-weight:500;color:var(--muted);font-size:13px;">(−0,5 par faute qui reste : ${C.restantes || 0})</span><br>
+      <span style="font-weight:500;font-size:13px;color:var(--muted);">Fautes au 1er coup : ${C.premier || 0}</span></span>
+    </div>
+    ${blocs}
   </div>`;
   box.addEventListener('click', e => { if (e.target === box) box.remove(); });
   document.body.appendChild(box);
@@ -26418,6 +26763,7 @@ function refreshCurrentMenu(){
     'screen-homophones': 'renderHomophonesMenu',
     'screen-participe-passe': 'renderParticipePasseMenu',
     'screen-ortho-dictees': 'renderDicteesMenu',
+    'screen-ortho-copies-flash': 'renderCopiesFlashMenu',
     'screen-traitement-donnees': 'renderTraitementDonneesMenu',
     'screen-td-la-moyenne-menu': 'renderLaMoyenneMenu',
     'screen-td-moyenne-qcm': 'renderTDMoyenneQCM',
@@ -34076,6 +34422,7 @@ function _gresMatiereResolver() {
       if (!m && typeof PLAN_RESULT_ALIASES !== 'undefined' && PLAN_RESULT_ALIASES[id]) m = byId[PLAN_RESULT_ALIASES[id]] || fromParent(PLAN_RESULT_ALIASES[id]);
       if (!m) m = fromParent(id);
       if (!m && typeof id === 'string' && id.indexOf('dictee_') === 0) m = 'fr';
+      if (!m && typeof id === 'string' && id.indexOf('copieflash_') === 0) m = 'fr';
       // Rattrapage d'après le début de l'identifiant (anciennes fiches)
       if (!m && typeof id === 'string') {
         if (/^(geo|hist|sci|ceb|eco|fiche_(planisphere|relief|regions|cycle))/.test(id)) m = 'ev';
@@ -35839,6 +36186,26 @@ function getActivitiesMasterRegistry() {
     if (iOrtho !== -1) registry.splice(iOrtho, 0, sec); else registry.push(sec);
   }
 
+  // 1 ter. Copies flash : le cadre « Copies flash » (toujours présent) puis chaque copie flash créée par l'enseignant,
+  //        juste après les dictées.
+  {
+    const cl = (typeof copiesFlashList === 'function') ? copiesFlashList() : [];
+    const sec = {
+      cat: '📖 Français',
+      sub: '⚡ Orthographe — Copies flash',
+      items: [{ id: 'ortho_copies_flash', label: 'Copies flash (le cadre : toutes les copies flash visibles)', icon: '⚡', screen: 'screen-ortho-copies-flash', fn: 'renderCopiesFlashMenu' }]
+        .concat(cl.map(d => ({
+          id: 'copieflash_' + d.id,
+          label: 'Copie flash : ' + d.titre,
+          icon: '⚡',
+          screen: 'screen-fiche-viewer',
+          fn: `() => openCopieFlash('${d.id}', 'screen-plan-travail-student')`
+        })))
+    };
+    const iOrtho = registry.findIndex(x => x.sub === '✏️ Orthographe — Homophones');
+    if (iOrtho !== -1) registry.splice(iOrtho, 0, sec); else registry.push(sec);
+  }
+
   // 2. Ajouter les jeux éducatifs
   registry.push({
     cat: '🎮 Jeux & Réflexion',
@@ -35941,6 +36308,14 @@ function bulkToggleSubCategory(itemIds, makeActive) {
     Promise.all(dicteeIds.map(id => dicteeSetVisible(id.slice(7), makeActive, true)))
       .catch(() => alert('La visibilité des dictées n\'a pas pu être changée (connexion ou compte enseignant).'))
       .finally(() => { if (typeof renderDicteesMenuSync === 'function') renderDicteesMenuSync(); dicteeRefreshGestion(); });
+  }
+  // Copies flash : même principe que les dictées
+  const cfIds = itemIds.filter(id => typeof id === 'string' && id.startsWith('copieflash_'));
+  if (cfIds.length && typeof cfSetVisible === 'function') {
+    itemIds = itemIds.filter(id => !cfIds.includes(id));
+    Promise.all(cfIds.map(id => cfSetVisible(id.slice(11), makeActive, true)))
+      .catch(() => alert('La visibilité des copies flash n\'a pas pu être changée (connexion ou compte enseignant).'))
+      .finally(() => { if (typeof renderCopiesFlashMenuSync === 'function') renderCopiesFlashMenuSync(); dicteeRefreshGestion(); });
   }
   let arr = getLockedActivities();
   const books = (typeof loadBooks === 'function') ? loadBooks() : [];
@@ -37812,7 +38187,7 @@ const PLAN_RESULT_ALIASES = {
   'gram_attribut': ['gram_attribut_cdn'],
   'sci_planetes_infos': ['sci_planetes_qcm']
 };
-const PLAN_RESULT_PREFIXES = { 'lecture_rapide': 'lr_niveau_', 'ortho_dictees': 'dictee_' };
+const PLAN_RESULT_PREFIXES = { 'lecture_rapide': 'lr_niveau_', 'ortho_dictees': 'dictee_', 'ortho_copies_flash': 'copieflash_' };
 
 function ptIsNoScore(id) {
   if (PLAN_END_SIGNAL_IDS.has(id)) return false;
