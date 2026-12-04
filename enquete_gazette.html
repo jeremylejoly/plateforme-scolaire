@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<!-- © 2026 Jérémy Lejoly — LCML. Reproduction interdite sans autorisation. -->
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>La Gazette de Montrival — Plateforme LCML</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<link rel="stylesheet" href="enquetes_serie/style.css">
+<style>
+  .doc.mail { background: #fff; font-family: 'Inter', sans-serif; padding: 0; overflow: hidden; }
+  .doc.mail .mail-tete { background: #EEF0FF; border-bottom: 2px solid var(--border); padding: 8px 12px; font-size: .95rem; line-height: 1.5; }
+  .doc.mail .mail-corps { padding: 10px 12px; line-height: 1.55; }
+  .doc.posts { background: #F3F5F8; font-family: 'Inter', sans-serif; padding: 8px; }
+  .doc.posts .posts-tete { font-weight: 700; padding: 2px 4px 8px; }
+  .doc.posts .post { background: #fff; border: 1px solid #C9CED8; border-radius: 10px; padding: 7px 10px; margin-bottom: 6px; line-height: 1.45; }
+  .doc.posts .post-heure { color: var(--muted); font-size: .82rem; margin-left: 8px; }
+  .classify .cl-label { line-height: 1.4; }
+  .photo-doc { margin: 0 0 14px; cursor: zoom-in; }
+  .photo-doc img { display: block; width: 100%; height: auto; border-radius: 12px; border: 2px solid var(--border); }
+  #zoom .photo-doc { cursor: default; margin: 0; }
+  .doc.radio { background: #fff; font-family: 'Inter', sans-serif; font-size: 1rem; line-height: 1.6; padding: 0; overflow: hidden; }
+  .doc.radio .radio-tete { background: #FFE9E3; border-bottom: 2px solid var(--border); padding: 8px 12px; font-weight: 700; }
+  .doc.radio .radio-ligne { padding: 8px 12px; border-bottom: 1px dashed #D8D8E0; }
+  .doc.radio .radio-ligne:last-child { border-bottom: 0; }
+  .doc.graph { background: #fff; font-family: 'Inter', sans-serif; font-size: 1rem; max-width: 460px; margin-left: auto; margin-right: auto; }
+  .doc.graph .graph-titre { font-weight: 700; text-align: center; margin-bottom: 8px; }
+  .doc.graph .graph-zone { display: flex; justify-content: center; align-items: flex-end; gap: clamp(10px, 4vw, 40px); height: 200px; border-bottom: 3px solid var(--border); padding: 0 20px; }
+  .doc.graph .graph-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; width: 74px; position: relative; }
+  .doc.graph .graph-barre { width: 100%; background: #D9473A; border: 2px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; }
+  .doc.graph .graph-val { font-weight: 700; font-size: 1.2rem; }
+  .doc.graph .graph-lab { position: absolute; bottom: -30px; font-weight: 600; white-space: nowrap; font-size: .9rem; }
+  .doc.graph { padding-bottom: 40px; }
+  .doc .tab { border-collapse: collapse; margin: 4px auto; font-size: .98rem; }
+  .doc .tab th, .doc .tab td { border: 1.5px solid var(--border); padding: 4px 9px; text-align: center; }
+  .doc .tab th { background: #EEF0FF; }
+</style>
+</head>
+<body>
+<script src="lcml_jeux_sync.js"></script>
+<script src="enquetes_serie/moteur.js"></script>
+<script>
+(function () {
+  'use strict';
+  const CLUES = {}, OBJECTS = {}, S = {}, CHAPITRES = [];
+  const IMG = 'assets/enquetes/';
+  const sansBalises = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().replace(/"/g, '&quot;');
+  // Message reçu par la rédaction (courriel), affiché comme un écran de messagerie
+  const courriel = (de, objet, corps) => `<div class='doc mail'><div class='mail-tete'><b>De :</b> ${de}<br><b>Objet :</b> ${objet}</div><div class='mail-corps'>${corps}</div></div>`;
+  // Fil de messages d'un groupe d'habitants (réseau social)
+  const fil = (nom, messages) => `<div class='doc posts'><div class='posts-tete'>👥 ${nom}</div>` +
+    messages.map(m => `<div class='post'><b>${m[0]}</b><span class='post-heure'>${m[1]}</span><br>${m[2]}</div>`).join('') + `</div>`;
+  // Photo affichée dans le texte (touchable pour l'agrandir)
+  const photo = (fichier, alt) => `<div class='photo-doc zoomable'><img src='${IMG}${fichier}' alt="${alt}"></div>`;
+  // Transcription d'une émission de radio : lignes [qui, texte]
+  const transcription = (titre, lignes) => `<div class='doc radio'><div class='radio-tete'>🎙️ ${titre}</div>` +
+    lignes.map(l => `<div class='radio-ligne'><b>${l[0]} :</b> ${l[1]}</div>`).join('') + `</div>`;
+  // Petit graphique en barres (valeurs entières) : barres [étiquette, valeur]
+  const barres = (titre, data, max) => `<div class='doc graph'><div class='graph-titre'>${titre}</div><div class='graph-zone'>` +
+    data.map(d => `<div class='graph-col'><div class='graph-val'>${d[1]}</div><div class='graph-barre' style='height:${Math.round(d[1] / max * 100)}%'></div><div class='graph-lab'>${d[0]}</div></div>`).join('') + `</div></div>`;
+  /* =====================================================================
+     LA GAZETTE DE MONTRIVAL — CHAPITRE 1 — UN LOUP DANS LE PARC ! (niveau 1)
+     Compétence : distinguer ce qu'un témoin a vu lui-même de ce qu'on lui a raconté ;
+     vérifier une information auprès de plusieurs sources avant de la publier.
+     ===================================================================== */
+  Object.assign(CLUES, {
+    c1_charte:  "Charte du jeune reporter : vérifier une information auprès d'au moins deux sources avant de la publier.",
+    c1_gardien: "Le gardien du parc a vu lui-même de grandes traces de pattes et une poubelle renversée. Les hurlements et le loup, on les lui a seulement racontés.",
+    c1_traces:  "Les traces de pattes traversent le parc et passent sous la haie, du côté de la rue des Peupliers. De l'autre côté, il y a un jardin avec une niche.",
+    c1_rumeur:  "Dans le groupe des voisins, sur six messages, deux personnes seulement racontent ce qu'elles ont vu elles-mêmes. Les autres répètent ce qu'on leur a dit.",
+    c1_lambert: "Mardi vers 20 h 15, Mme Lambert a vu un gros chien gris passer sous le réverbère du parc, avec une laisse rouge qui trainait derrière lui.",
+    c1_photo:   "Sur la photo floue envoyée par le Hibou, on aperçoit une laisse rouge qui traine dans la neige, derrière l'animal.",
+    c1_nanouk:  "Nanouk, le husky gris de M. Kowalski (14, rue des Peupliers), s'est échappé mardi vers 20 h avec sa laisse rouge. Il est rentré tout seul pendant la nuit."
+  });
+
+  CHAPITRES.push({
+    n: 1, titre: "Un loup dans le parc !", niveau: 1, pret: true,
+    resume: "Le Hibou affirme qu'un loup rôde dans le parc. Faut-il le publier ?",
+    first: 'c1_debut',
+    preuves: ['c1_gardien', 'c1_traces', 'c1_rumeur', 'c1_lambert', 'c1_photo', 'c1_nanouk'],
+    endings: [
+      { id: 'c1_fin',        label: "📰 La vraie histoire" },
+      { id: 'c1_moitie',     label: "🤔 Pas tout à fait" },
+      { id: 'c1_sansPreuve', label: "😶 Sans preuve" },
+      { id: 'c1_finLoup',    label: "🐺 Le faux scoop" },
+      { id: 'c1_finChat',    label: "🐈 Le chat de la cousine" },
+      { id: 'c1_finRien',    label: "🤐 Le silence" }
+    ]
+  });
+
+  Object.assign(S, {
+    c1_debut: { title: "Ton premier jour au journal",
+      text: [
+        "Depuis que tu as sauvé la bibliothèque, tout Montrival connait ton nom. Mme Benali, la rédactrice en chef du <i>Courrier de Montrival</i>, t'a même proposé d'écrire la « page des jeunes » du journal. Aujourd'hui, mercredi, c'est ton premier jour à la rédaction !",
+        "Mme Benali t'accueille avec un grand sourire… qui disparait vite. <span class='speech'>« Regarde ce qu'on vient de recevoir. Ça vient encore de lui : le Hibou. Personne ne sait qui c'est. »</span>",
+        courriel("Le Hibou 🦉 (adresse cachée)", "URGENT !!! Un loup dans le parc !",
+          "Un loup rôde dans le parc communal de Montrival !<br>Plusieurs habitants l'ont vu hier soir. Les enfants sont en danger.<br>Publiez vite, avant qu'il ne soit trop tard !<br>Photo jointe.<br>— Le Hibou 🦉"),
+        "<span class='speech'>« Des loups sont revenus en Belgique ces dernières années, c'est vrai : dans les Hautes Fagnes, en Campine, en Ardenne… Mais en plein parc de Montrival ? Avant d'écrire une seule ligne, relis la charte accrochée au mur. »</span>",
+        "<div class='doc affiche'><h4>📰 La charte du jeune reporter</h4><ol>" +
+          "<li>Avant de publier une information, vérifie-la auprès d'au moins deux sources.</li>" +
+          "<li>Distingue ce que les témoins ont vu eux-mêmes de ce qu'on leur a raconté.</li>" +
+          "<li>Une photo peut tromper : demande qui l'a prise, quand et où.</li>" +
+          "<li>Dis toujours d'où vient ton information.</li>" +
+          "<li>Si tu n'es pas sûr, n'écris pas.</li></ol></div>"
+      ],
+      enigme: { kind: 'qcm',
+        title: "📰 La charte",
+        question: "D'après la charte, que dois-tu faire avant de publier l'information du Hibou ?",
+        options: [
+          "La publier vite, pour être le premier journal à l'annoncer",
+          "Demander au Hibou d'envoyer d'autres photos",
+          "La vérifier auprès d'au moins deux sources",
+          "L'écrire en ajoutant le mot « peut-être »"
+        ],
+        answer: 2,
+        hint: "Relis la règle numéro 1 de la charte.",
+        success: "Exact ! Un bon journaliste ne publie rien sans avoir vérifié l'information auprès de plusieurs sources. Le Hibou, lui, n'en est qu'une… et on ne sait même pas qui c'est !",
+        to: 'c1_debutOk'
+      }
+    },
+
+    c1_debutOk: { title: "Une enquête de reporter",
+      text: [
+        "Mme Benali te tend un carnet et un stylo. <span class='speech'>« Le journal part chez l'imprimeur ce soir. Tu as jusqu'à 17 h pour me dire ce que nous devons écrire. Commence par le parc : le gardien, M. Jacobs, y est surement. »</span>"
+      ],
+      clues: ['c1_charte'],
+      prompt: "",
+      choices: [ { label: "Partir enquêter", to: 'c1_hall' } ]
+    },
+
+    c1_hall: { title: "Montrival sous la neige",
+      text: [
+        "Il a neigé toute la nuit. Le parc communal, au bout de la place du Marché, est tout blanc. Depuis la rédaction, tu peux aller partout à pied."
+      ],
+      prompt: "Où vas-tu ?",
+      choices: [
+        { label: "🌲 Le parc, pour parler au gardien", to: 'c1_parc' },
+        { label: "👣 Suivre les traces dans la neige", to: 'c1_traces', requires: 'c1_gardien' },
+        { label: "📱 Lire le groupe « Montrival entre voisins »", to: 'c1_groupe', requires: 'c1_gardien' },
+        { label: "🧶 Sonner chez Mme Lambert, dont la fenêtre donne sur le parc", to: 'c1_lambert', requires: 'c1_gardien' },
+        { label: "🔎 Réexaminer la photo envoyée par le Hibou", to: 'c1_photo', requires: 'c1_lambert' },
+        { label: "🏠 Aller rue des Peupliers", to: 'c1_peupliers', requires: 'c1_lambert' },
+        { label: "17 h : je retourne à la rédaction", to: 'c1_soir', accuse: true, requires: 'c1_traces' }
+      ]
+    },
+
+    c1_parc: { title: "Le gardien du parc",
+      text: [
+        "M. Jacobs, le gardien, déblaie l'allée principale avec une grosse pelle. Il s'arrête pour te répondre, tout content qu'un journaliste s'intéresse à son parc."
+      ],
+      enigme: { kind: 'classify',
+        title: "🌲 Vu ou raconté ?",
+        question: "Pour chaque phrase de M. Jacobs, dis s'il l'a vu lui-même ou si on le lui a raconté.",
+        categories: ["Il l'a vu lui-même", "On le lui a raconté"],
+        items: [
+          { label: "« Ce matin à 7 h, j'ai trouvé de grandes traces de pattes dans la neige, près de la fontaine. »", answer: 0 },
+          { label: "« Un joggeur m'a dit qu'il avait entendu hurler vers 21 h. »", answer: 1 },
+          { label: "« Ma collègue de la commune m'a assuré qu'un loup avait mangé des poules à Namur. »", answer: 1 },
+          { label: "« Les traces partaient vers la haie, du côté de la rue des Peupliers. »", answer: 0 },
+          { label: "« La poubelle à côté du banc était renversée. »", answer: 0 }
+        ],
+        hint: "Cherche les petits mots qui montrent qu'on lui a raconté quelque chose : « m'a dit », « m'a assuré »… Quand il dit « j'ai trouvé » ou décrit ce qu'il a sous les yeux, il l'a vu lui-même.",
+        success: "Parfait ! M. Jacobs a vu de ses yeux les traces et la poubelle renversée. Les hurlements et l'histoire de Namur, on les lui a seulement racontés. Ce n'est pas la même chose !",
+        to: 'c1_parcOk'
+      }
+    },
+
+    c1_parcOk: { title: "Des traces dans la neige",
+      text: [
+        "<span class='speech'>« Les traces sont toujours là, si tu veux les suivre »</span>, ajoute M. Jacobs. <span class='speech'>« Moi, je n'ai jamais vu de loup de ma vie. »</span>"
+      ],
+      clues: ['c1_gardien'],
+      prompt: "",
+      choices: [ { label: "Retourner sur la place", to: 'c1_hall' } ]
+    },
+
+    c1_traces: { title: "Les traces",
+      text: [
+        "Tu suis les grandes traces de pattes à travers le parc enneigé. Elles passent près de la fontaine, contournent le banc… puis filent vers la haie, au fond du parc. Où mènent-elles ?"
+      ],
+      enigme: { kind: 'spot',
+        title: "👣 Où vont les traces ?",
+        question: "Observe le parc. Touche l'endroit où les traces quittent le parc, puis valide.",
+        img: IMG + 'gazette_parc.webp',
+        alt: "Le parc enneigé, avec des traces de pattes qui mènent vers une haie",
+        zone: { x1: 0.84, y1: 0.36, x2: 0.95, y2: 0.50 },
+        hint: "Suis les traces depuis la fontaine, du début à la fin. Où disparaissent-elles, au bout du parc ?",
+        success: "Bien vu ! Les traces filent jusqu'à une trouée dans la haie. Juste derrière, dans un jardin, il y a… une niche !",
+        to: 'c1_tracesOk'
+      }
+    },
+
+    c1_tracesOk: { title: "Un trou dans la haie",
+      text: [
+        "Derrière la haie, c'est la rue des Peupliers. Un loup sauvage qui rentre dans un jardin où il y a une niche ? Étrange…"
+      ],
+      clues: ['c1_traces'],
+      prompt: "",
+      choices: [ { label: "Retourner sur la place", to: 'c1_hall' } ]
+    },
+
+    c1_groupe: { title: "Montrival entre voisins",
+      text: [
+        "Sur ton téléphone, tu ouvres le groupe des habitants de Montrival. Depuis hier soir, on ne parle que du « loup du parc ».",
+        fil("Montrival entre voisins", [
+          ["Sandra M.", "hier, 21 h 40", "Ma cousine m'a dit qu'un loup avait attaqué un chat rue des Peupliers !!! 😱"],
+          ["Gérard L.", "hier, 22 h 05", "Vers 20 h 15, depuis mon balcon, j'ai vu un gros chien gris courir dans le parc. Il trainait quelque chose derrière lui."],
+          ["Marc D.", "hier, 22 h 30", "Il parait qu'il y en a toute une meute dans le parc. Gardez vos enfants à la maison !"],
+          ["Yasmina K.", "hier, 23 h 12", "Partagez ! Mon voisin a entendu des hurlements toute la nuit."],
+          ["Le Hibou 🦉", "ce matin, 6 h 02", "On dit qu'un loup rôde à Montrival. Les autorités vous cachent la vérité !"],
+          ["Tom R.", "ce matin, 8 h 10", "Ce matin, en allant à l'école, j'ai vu des traces énormes dans la neige du parc."]
+        ])
+      ],
+      enigme: { kind: 'qcm', multi: true,
+        title: "📱 Qui l'a vu lui-même ?",
+        question: "Coche les personnes qui racontent ce qu'elles ont vu elles-mêmes, et pas ce qu'on leur a raconté.",
+        options: [ "Sandra M.", "Gérard L.", "Marc D.", "Yasmina K.", "Le Hibou", "Tom R." ],
+        answer: [1, 5],
+        hint: "Cherche les mots « j'ai vu ». Quand quelqu'un écrit « ma cousine m'a dit », « il parait », « on dit » ou « mon voisin a entendu », il répète ce qu'on lui a raconté.",
+        success: "Bien lu ! Seuls Gérard (un gros chien gris) et Tom (des traces) racontent ce qu'ils ont vu eux-mêmes. Les autres répètent une rumeur… et personne n'a vu de loup !",
+        to: 'c1_groupeOk'
+      }
+    },
+
+    c1_groupeOk: { title: "Une rumeur qui grossit",
+      text: [
+        "D'un chat attaqué à une meute entière : en une soirée, l'histoire a beaucoup grossi. C'est comme ça que naissent les rumeurs."
+      ],
+      clues: ['c1_rumeur'],
+      prompt: "",
+      choices: [ { label: "Retourner sur la place", to: 'c1_hall' } ]
+    },
+
+    c1_lambert: { title: "La fenêtre de Mme Lambert",
+      text: [
+        "Mme Lambert t'ouvre, son tricot à la main. <span class='speech'>« Mon petit reporter ! Entre, entre. Le loup ? Oh, j'ai tout vu de ma fenêtre, tu sais. Mardi soir, vers 20 h 15, une grosse bête grise, haute sur pattes, est passée sous le réverbère du parc. Elle courait en zigzag, toute joyeuse, et une laisse rouge trainait derrière elle dans la neige. Ensuite, elle a filé vers la haie. »</span>"
+      ],
+      enigme: { kind: 'qcm',
+        title: "🧶 Ce qu'a vu Mme Lambert",
+        question: "Quel détail du témoignage de Mme Lambert montre que l'animal n'était sans doute pas un loup sauvage ?",
+        options: [
+          "Il était gris et haut sur pattes",
+          "Il est passé sous le réverbère vers 20 h 15",
+          "Il a filé vers la haie",
+          "Une laisse rouge trainait derrière lui"
+        ],
+        answer: 3,
+        hint: "Un loup sauvage et un chien qui s'est échappé peuvent se ressembler. Mais qu'est-ce qu'un loup sauvage n'a jamais ?",
+        success: "Exactement ! Un loup sauvage ne porte pas de laisse. Cet animal-là appartient à quelqu'un !",
+        to: 'c1_lambertOk'
+      }
+    },
+
+    c1_lambertOk: { title: "Une laisse rouge",
+      text: [
+        "<span class='speech'>« Une laisse… Tiens, je n'y avais pas pensé »</span>, sourit Mme Lambert. <span class='speech'>« Le Hibou a envoyé une photo, m'as-tu dit ? Regarde-la bien, maintenant que tu sais quoi chercher ! »</span>"
+      ],
+      clues: ['c1_lambert'],
+      prompt: "",
+      choices: [ { label: "Retourner sur la place", to: 'c1_hall' } ]
+    },
+
+    c1_photo: { title: "La photo du Hibou",
+      text: [
+        "Tu ouvres la photo jointe au message du Hibou et tu l'agrandis. Elle est sombre et floue : une silhouette grise court dans la neige, la nuit."
+      ],
+      enigme: { kind: 'spot',
+        title: "🔎 La photo floue",
+        question: "Observe la photo du Hibou. Touche l'endroit qui montre que cet animal n'est pas sauvage, puis valide.",
+        img: IMG + 'gazette_photo_hibou.webp',
+        alt: "Une photo de nuit, floue, d'un animal gris qui court dans la neige",
+        zone: { x1: 0.24, y1: 0.60, x2: 0.47, y2: 0.74 },
+        hint: "Repense au témoignage de Mme Lambert : qu'est-ce qui trainait derrière l'animal ? Regarde derrière lui, près du sol.",
+        success: "La voilà ! Une laisse rouge traine dans la neige, derrière l'animal. Le Hibou a envoyé cette photo sans dire ce qu'on y voit vraiment…",
+        to: 'c1_photoOk'
+      }
+    },
+
+    c1_photoOk: { title: "Ce que la photo ne dit pas",
+      text: [
+        "Le Hibou parle d'un loup, mais sa propre photo montre une laisse. A-t-il mal regardé… ou a-t-il fait exprès ?"
+      ],
+      clues: ['c1_photo'],
+      prompt: "",
+      choices: [ { label: "Retourner sur la place", to: 'c1_hall' } ]
+    },
+
+    c1_peupliers: { title: "Rue des Peupliers",
+      text: [
+        "Rue des Peupliers, tu tombes sur Lucien, emmitouflé dans son bonnet à pompon jaune. <span class='speech'>« Salut ! Tu cherches le loup ? »</span> Il éclate de rire et te montre une affiche scotchée sur un réverbère.",
+        "<div class='doc affiche'><h4>🐾 CHIEN PERDU</h4>Nanouk, husky de 3 ans, gris et blanc, aux yeux bleus. Très gentil.<br>Il s'est échappé mardi soir, vers 20 h, avec sa laisse rouge.<br>Si vous le voyez, prévenez M. Kowalski, 14, rue des Peupliers. Merci !</div>",
+        "<span class='speech'>« C'est le chien de mon voisin ! Il a creusé sous la haie pour aller jouer dans la neige du parc. Il est rentré tout seul cette nuit, trempé et très content de lui. M. Kowalski a oublié d'enlever l'affiche ! »</span>"
+      ],
+      enigme: { kind: 'qcm', multi: true,
+        title: "🐾 L'affiche",
+        question: "Compare l'affiche avec le témoignage de Mme Lambert. Quels détails correspondent ? Coche toutes les bonnes réponses.",
+        options: [
+          "La laisse rouge",
+          "Le pelage gris",
+          "Les yeux bleus",
+          "« Très gentil »",
+          "L'heure : un peu après 20 h",
+          "L'âge : 3 ans"
+        ],
+        answer: [0, 1, 4],
+        hint: "Relis le témoignage de Mme Lambert dans ton carnet : de quelle couleur était l'animal ? Qu'est-ce qui trainait derrière lui ? À quelle heure l'a-t-elle vu ? Attention : de sa fenêtre, la nuit, pouvait-elle voir la couleur de ses yeux ?",
+        success: "Bravo ! Le pelage gris, la laisse rouge et l'heure correspondent. De sa fenêtre, la nuit, Mme Lambert ne pouvait pas voir les yeux de l'animal, ni deviner son âge. Le « loup du parc », c'était Nanouk !",
+        to: 'c1_peupliersOk'
+      }
+    },
+
+    c1_peupliersOk: { title: "Nanouk",
+      text: [
+        "Derrière la clôture, un grand husky gris et blanc remue la queue en te regardant de ses yeux bleus. Le terrible loup du parc…"
+      ],
+      clues: ['c1_nanouk'],
+      prompt: "",
+      choices: [ { label: "Retourner sur la place", to: 'c1_hall' } ]
+    },
+
+    c1_soir: { title: "17 h, à la rédaction",
+      text: [
+        "Mme Benali t'attend, son stylo rouge à la main. <span class='speech'>« Alors ? Que va-t-on écrire dans le journal de demain ? »</span>"
+      ],
+      prompt: "Quel titre proposes-tu pour l'article de demain ?",
+      choices: [
+        { label: "« Un loup rôde dans le parc de Montrival ! »", to: 'c1_finLoup', accuse: true },
+        { label: "« Un loup attaque un chat rue des Peupliers »", to: 'c1_finChat', accuse: true },
+        { label: "« Un husky échappé a fait peur à tout le quartier »", to: 'c1_preuves', accuse: true },
+        { label: "Pas d'article : il ne s'est rien passé au parc", to: 'c1_finRien', accuse: true },
+        { label: "Je n'ai pas fini : je retourne enquêter", to: 'c1_hall' }
+      ]
+    },
+
+    c1_preuves: { title: "Tes preuves",
+      text: [
+        "<span class='speech'>« Un chien échappé ? »</span> Mme Benali lève un sourcil. <span class='speech'>« Montre-moi tes sources. »</span> Tu ouvres ton carnet."
+      ],
+      dynamic: g => listePreuves(g),
+      auto: g => { const n = nbPreuves(g); return n >= 5 ? 'c1_fin' : n >= 3 ? 'c1_moitie' : 'c1_sansPreuve'; },
+      autoLabel: "Voir la réaction de Mme Benali"
+    },
+
+    c1_fin: { title: "La vraie histoire",
+      text: [
+        "Mme Benali relit tes notes et sourit. <span class='speech'>« Plusieurs sources, des témoins qui ont vu de leurs yeux, une photo bien regardée… C'est du vrai travail de journaliste ! »</span>",
+        "Le lendemain matin, ton premier article parait dans la page des jeunes, avec une photo de Lucien et de Nanouk qui pose fièrement dans la neige :",
+        "<div class='doc affiche'><h4>📰 Non, il n'y a pas de loup au parc !</h4>Mardi soir, plusieurs habitants ont cru voir un loup dans le parc communal. Il s'agissait en réalité de Nanouk, un husky échappé du jardin de son maitre, rue des Peupliers. Il est rentré chez lui sain et sauf. Avant de partager une information, vérifiez-la !</div>",
+        "Mais à midi, un nouveau message arrive à la rédaction :",
+        courriel("Le Hibou 🦉 (adresse cachée)", "Bien joué…",
+          "Bien joué, petit reporter.<br>Mais la prochaine fois, j'aurai une photo que personne ne pourra contester.<br>— Le Hibou 🦉")
+      ],
+      ending: { type: 'win', title: "Bravo, reporter ! Tu as vérifié l'information au lieu de répéter la rumeur. Mais le Hibou n'a pas dit son dernier mot… La suite au chapitre 2 !" }
+    },
+
+    c1_moitie: { title: "Pas tout à fait",
+      text: [
+        "<span class='speech'>« C'est possible »</span>, dit Mme Benali, <span class='speech'>« mais tu n'as pas assez de sources. Si nous nous trompons, plus personne ne croira le journal ! »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'half', title: "Tu es sur la bonne piste, mais il te faut plus de sources. As-tu suivi les traces, lu le groupe des voisins, interrogé Mme Lambert, regardé la photo, visité la rue des Peupliers ?" }
+    },
+
+    c1_sansPreuve: { title: "Sans preuve",
+      text: [
+        "<span class='speech'>« Et tu le sais comment ? »</span> demande Mme Benali. <span class='speech'>« Un journaliste doit toujours pouvoir dire d'où vient son information. »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'lose', title: "Il te faut des sources ! Relis la charte : qui a vu quoi, de ses propres yeux ?" }
+    },
+
+    c1_finLoup: { title: "Le faux scoop",
+      text: [
+        "<span class='speech'>« Un loup ? »</span> Mme Benali secoue la tête. <span class='speech'>« Qui l'a vu de ses propres yeux ? Le gardien n'a vu que des traces, et les voisins répètent ce qu'on leur a dit. Si nous publions ça, tout Montrival aura peur… pour rien, peut-être. Relis la charte ! »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'lose', title: "Publier une rumeur sans la vérifier, c'est faire le travail du Hibou à sa place ! Cherche des témoins qui ont vu quelque chose eux-mêmes." }
+    },
+
+    c1_finChat: { title: "Le chat de la cousine",
+      text: [
+        "<span class='speech'>« Un chat attaqué ? »</span> Mme Benali fronce les sourcils. <span class='speech'>« Qui l'a vu ? Sandra répète ce que sa cousine lui a dit, et personne d'autre n'en parle. Et ce titre parle encore d'un loup ! Relis la règle 2 de la charte. »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'lose', title: "Ce chat attaqué, c'est un on-dit : personne ne l'a vu de ses propres yeux. Cherche ce que les vrais témoins ont vu." }
+    },
+
+    c1_finRien: { title: "Le silence",
+      text: [
+        "<span class='speech'>« Rien du tout ? »</span> Mme Benali fronce les sourcils. <span class='speech'>« Mais tout Montrival parle de ce loup ! Si nous ne disons rien, la rumeur va continuer de grossir. Le rôle d'un journal, c'est justement d'expliquer ce qui s'est vraiment passé. »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'half', title: "Il s'est bien passé quelque chose mardi soir : des gens ont vu un animal et ont eu peur. Découvre ce que c'était vraiment, pour pouvoir l'expliquer aux lecteurs !" }
+    }
+  });
+  /* =====================================================================
+     LA GAZETTE DE MONTRIVAL — CHAPITRE 2 — LA PHOTO DU CAMBRIOLEUR (niveau 1-2)
+     Compétence : une photo peut tromper — chercher quand et où elle a été prise,
+     croiser l'image avec des témoignages et des documents datés.
+     ===================================================================== */
+  Object.assign(CLUES, {
+    c2_alarme:   "Dans son message, le Hibou pousse les habitants à acheter vite une alarme. Étrange, pour quelqu'un qui dit seulement vouloir informer…",
+    c2_affiche:  "Sur la photo du Hibou, une affiche collée au mur annonce la fête de la rue du Moulin, le samedi 4 juillet.",
+    c2_ete:      "Sur la photo du Hibou, l'arbre est couvert de feuilles vertes, les géraniums sont en fleurs et l'homme porte un t-shirt à manches courtes : elle a été prise en été, pas en janvier.",
+    c2_barreaux: "Aujourd'hui, la fenêtre de la photo est protégée par de solides barreaux. Personne ne peut plus passer par là.",
+    c2_dumont:   "Mme Dumont : les barreaux ont été posés à la fin du mois d'aout. Sur la photo, il n'y a pas de barreaux : elle a donc été prise avant. Ce matin, rien ne manquait dans la boulangerie.",
+    c2_julie:    "Julie D. a publié la même photo le samedi 4 juillet à 23 h 41. L'homme qui passe par la fenêtre, c'est son papa, Marc Dumont, le boulanger : il avait oublié ses clés.",
+    c2_archives: "Le Courrier de Montrival du mercredi 8 juillet raconte la fête de la rue du Moulin… et le boulanger qui est rentré chez lui par la fenêtre."
+  });
+
+  CHAPITRES.push({
+    n: 2, titre: "La photo du cambrioleur", niveau: "1-2", pret: true,
+    resume: "Le Hibou envoie la photo d'un cambrioleur. Mais quand a-t-elle été prise ?",
+    first: 'c2_debut',
+    preuves: ['c2_affiche', 'c2_ete', 'c2_barreaux', 'c2_dumont', 'c2_julie', 'c2_archives'],
+    endings: [
+      { id: 'c2_fin',        label: "📰 La photo avait six mois" },
+      { id: 'c2_moitie',     label: "🤔 Pas tout à fait" },
+      { id: 'c2_sansPreuve', label: "😶 Sans preuve" },
+      { id: 'c2_finVol',     label: "🦹 Le faux cambriolage" },
+      { id: 'c2_finEte',     label: "🎉 La fête de juillet" },
+      { id: 'c2_finPolice',  label: "👮 Les mots du Hibou" },
+      { id: 'c2_finRien',    label: "🤐 Le silence" }
+    ]
+  });
+
+  Object.assign(S, {
+    c2_debut: { title: "La photo que personne ne pourra contester",
+      text: [
+        "Une semaine a passé. Nous sommes le mercredi 20 janvier, en plein hiver : il gèle, et la neige recouvre encore les trottoirs de Montrival. Quand tu arrives à la rédaction, cet après-midi, Mme Benali est déjà penchée sur son écran. <span class='speech'>« Il a tenu parole »</span>, soupire-t-elle. <span class='speech'>« Regarde. »</span>",
+        courriel("Le Hibou 🦉 (adresse cachée)", "CAMBRIOLAGE CETTE NUIT !",
+          "Cette nuit, un voleur est entré dans la boulangerie Dumont, rue du Moulin, par une fenêtre.<br>Un voisin a tout photographié ! Publiez cette photo dans votre journal.<br>Les cambrioleurs sont à Montrival et la police ne fait rien.<br>Habitants, protégez-vous : achetez vite une alarme !<br>Photo jointe.<br>— Le Hibou 🦉"),
+        photo('gazette_photo_cambrioleur.webp', "La photo envoyée par le Hibou : un homme passe par la fenêtre d'une boulangerie"),
+        "<span class='speech'>« Cette fois, on voit vraiment quelqu'un entrer par une fenêtre »</span>, dit Mme Benali. <span class='speech'>« Mais lis d'abord le message jusqu'au bout. »</span>"
+      ],
+      enigme: { kind: 'qcm',
+        title: "🦉 Le message du Hibou",
+        question: "Dans son message, que conseille le Hibou aux habitants de Montrival ?",
+        options: [
+          "De publier la photo dans le journal",
+          "De surveiller la boulangerie la nuit",
+          "D'acheter vite une alarme",
+          "De prévenir la police"
+        ],
+        answer: 2,
+        hint: "Attention : le Hibou parle à deux personnes différentes. Il demande quelque chose au journal… et autre chose aux habitants. Cherche le mot « Habitants ».",
+        success: "Bien lu ! Publier la photo, c'est ce qu'il demande au journal. Aux habitants, il conseille d'acheter vite une alarme. Tiens, tiens…",
+        to: 'c2_debutOk'
+      }
+    },
+
+    c2_debutOk: { title: "Une alarme ?",
+      text: [
+        "<span class='speech'>« Le Hibou ne se contente pas de donner des nouvelles »</span>, remarque Mme Benali. <span class='speech'>« Il veut que les gens aient peur… et qu'ils achètent quelque chose. Note-le dans ton carnet, ça pourrait servir. »</span>",
+        "Puis elle tapote la charte accrochée au mur, à la règle numéro 3 : <i>« Une photo peut tromper : demande qui l'a prise, quand et où. »</i> <span class='speech'>« Le journal part chez l'imprimeur ce soir. Tu as jusqu'à 17 h. »</span>"
+      ],
+      clues: ['c2_alarme'],
+      prompt: "",
+      choices: [ { label: "Commencer l'enquête", to: 'c2_hall' } ]
+    },
+
+    c2_hall: { title: "À la rédaction",
+      text: [
+        "Sur ton téléphone, tu as la photo du Hibou. La rue du Moulin est à cinq minutes à pied de la rédaction."
+      ],
+      prompt: "Que fais-tu ?",
+      choices: [
+        { label: "🔎 Examiner la photo du Hibou", to: 'c2_photo' },
+        { label: "🌳 Regarder encore la photo : l'arbre, les fenêtres, l'homme", to: 'c2_saison', requires: 'c2_affiche' },
+        { label: "🥖 Aller rue du Moulin, devant la boulangerie", to: 'c2_facade', requires: 'c2_affiche' },
+        { label: "🚪 Entrer dans la boulangerie", to: 'c2_boulangerie', requires: 'c2_barreaux' },
+        { label: "📱 Chercher la photo dans le groupe « Montrival entre voisins »", to: 'c2_groupe', requires: 'c2_dumont' },
+        { label: "🗄️ Fouiller les archives du journal", to: 'c2_archives', requires: 'c2_julie' },
+        { label: "17 h : je retourne voir Mme Benali", to: 'c2_soir', accuse: true, requires: 'c2_affiche' }
+      ]
+    },
+
+    c2_photo: { title: "La photo du Hibou",
+      text: [
+        "Tu agrandis la photo. Un homme habillé tout en noir enjambe une fenêtre ouverte, au rez-de-chaussée de la boulangerie. Le Hibou affirme que la photo a été prise <b>cette nuit</b>, donc la nuit du 19 au 20 janvier, en plein hiver. Si c'est vrai, tout ce qu'on voit sur la photo doit correspondre à une nuit de janvier… Vérifions !"
+      ],
+      enigme: { kind: 'spot',
+        title: "📅 Quand a-t-elle été prise ?",
+        question: "Un détail de la photo indique un jour précis de l'année. Touche-le, puis valide.",
+        img: IMG + 'gazette_photo_cambrioleur.webp',
+        alt: "Une rue un soir d'été : un homme passe par la fenêtre d'une boulangerie",
+        zone: { x1: 0.21, y1: 0.40, x2: 0.32, y2: 0.65 },
+        hint: "Les arbres et les fleurs peuvent te dire la saison, mais pas le jour exact. Cherche plutôt quelque chose d'écrit, sur un mur.",
+        success: "Bien vu ! L'affiche annonce la « Fête de la rue du Moulin — samedi 4 juillet ». Une affiche pour une fête de juillet, sur une photo soi-disant prise cette nuit, le 20 janvier ? Il y a quelque chose qui cloche !",
+        to: 'c2_photoOk'
+      }
+    },
+
+    c2_photoOk: { title: "Une affiche d'été",
+      text: [
+        "Si la photo a été prise pendant la fête du 4 juillet, elle a plus de six mois… et ce ne serait pas du tout un cambriolage d'hier soir ! Le Hibou s'est trompé… ou il essaie de tromper tout le monde. Mais une affiche, ça peut rester collée longtemps. Il te faut d'autres preuves."
+      ],
+      clues: ['c2_affiche'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c2_hall' } ]
+    },
+
+    c2_saison: { title: "En quelle saison ?",
+      text: [
+        "Tu regardes encore la photo, mais cette fois, tu oublies l'affiche. Tu observes tout le reste. Dehors, par la fenêtre de la rédaction, il gèle et les arbres sont tout nus.",
+        photo('gazette_photo_cambrioleur.webp', "La photo envoyée par le Hibou")
+      ],
+      enigme: { kind: 'qcm', multi: true,
+        title: "🌳 Les détails qui trahissent la saison",
+        question: "Sans regarder l'affiche, quels détails de la photo montrent qu'elle n'a pas été prise en janvier ? Coche toutes les bonnes réponses.",
+        options: [
+          "Le réverbère allumé",
+          "Les géraniums en fleurs aux fenêtres",
+          "L'arbre couvert de feuilles vertes",
+          "Le chat sur le rebord de la fenêtre",
+          "La fenêtre ouverte",
+          "L'homme en t-shirt à manches courtes"
+        ],
+        answer: [1, 2, 5],
+        hint: "Pour chaque détail, demande-toi : est-ce que je pourrais voir ça dehors, aujourd'hui, en plein mois de janvier ? Un réverbère s'allume en toute saison…",
+        success: "Exact ! En janvier, les arbres n'ont plus de feuilles, les géraniums ne fleurissent pas dehors et personne ne sort en t-shirt. Le réverbère, la fenêtre ouverte et le chat, eux, ne disent rien de la saison.",
+        to: 'c2_saisonOk'
+      }
+    },
+
+    c2_saisonOk: { title: "Une photo d'été",
+      text: [
+        "Plus de doute : cette photo a été prise en été. Mais qui est cet homme, et que faisait-il à cette fenêtre ?"
+      ],
+      clues: ['c2_ete'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c2_hall' } ]
+    },
+
+    c2_facade: { title: "Rue du Moulin",
+      text: [
+        "Tu te plantes devant la boulangerie Dumont et tu prends une photo de la façade, pour la comparer avec celle du Hibou. C'est bien le même bâtiment, la même porte, la même fenêtre… Mais quelque chose a changé."
+      ],
+      enigme: { kind: 'spot',
+        title: "📸 Ta photo d'aujourd'hui",
+        question: "Observe ta photo. Touche ce qui empêche aujourd'hui quelqu'un d'entrer par la fenêtre de la photo du Hibou, puis valide.",
+        img: IMG + 'gazette_facade_hiver.webp',
+        alt: "La boulangerie Dumont aujourd'hui, en hiver, sous la neige",
+        zone: { x1: 0.63, y1: 0.41, x2: 0.77, y2: 0.65 },
+        hint: "Sur la photo du Hibou, l'homme passe par une fenêtre du rez-de-chaussée. Retrouve cette fenêtre sur ta photo et regarde ce qu'il y a devant.",
+        success: "Bien observé ! Aujourd'hui, de solides barreaux protègent cette fenêtre. Personne n'a pu passer par là cette nuit !",
+        to: 'c2_facadeOk'
+      }
+    },
+
+    c2_facadeOk: { title: "Des barreaux",
+      text: [
+        "Des barreaux aujourd'hui, et pas de barreaux sur la photo du Hibou. Depuis quand sont-ils là ? La boulangère pourra peut-être te le dire."
+      ],
+      clues: ['c2_barreaux'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c2_hall' } ]
+    },
+
+    c2_boulangerie: { title: "La boulangerie Dumont",
+      text: [
+        "Ça sent bon le pain chaud. Mme Dumont, la boulangère, sert une cliente, puis se tourne vers toi. Tu lui expliques le message du Hibou. Elle pose les mains sur les hanches."
+      ],
+      enigme: { kind: 'phrase',
+        title: "🥖 Le témoignage de Mme Dumont",
+        question: "Sur la photo du Hibou, il n'y a pas de barreaux à la fenêtre. Touche la phrase qui permet de savoir que la photo a été prise avant la fin de l'été. Puis valide.",
+        passage: [
+          "« Un cambriolage cette nuit ? Première nouvelle ! Ce matin, tout était en ordre et il ne manquait pas un centime. »",
+          "« Mon mari et moi, nous tenons cette boulangerie depuis douze ans. »",
+          "« La fenêtre de ta photo donne sur notre fournil, la pièce où l'on fait le pain. »",
+          "« À la fin du mois d'aout, après un vrai cambriolage dans la rue voisine, nous avons fait poser de solides barreaux devant. »",
+          "« Depuis, plus personne ne peut passer par là, même pas un chat ! »"
+        ],
+        dialogue: true,
+        answer: [3],
+        pieges: { 0: "Cette phrase dit que rien n'a été volé cette nuit. C'est important, mais elle ne dit rien de la date de la photo.",
+                  1: "Cette phrase dit depuis quand les Dumont tiennent la boulangerie, pas depuis quand il y a des barreaux.",
+                  2: "Cette phrase dit sur quelle pièce donne la fenêtre. Cherche quand les barreaux sont arrivés.",
+                  4: "« Depuis »… mais depuis quand ? C'est la phrase d'avant qui le dit !" },
+        hint: "Cherche la phrase qui dit QUAND les barreaux ont été posés. Si la photo ne montre pas de barreaux, elle a été prise avant ce moment-là.",
+        success: "Bien raisonné ! Les barreaux sont là depuis la fin du mois d'aout. Sur la photo, il n'y en a pas : elle a donc été prise avant… comme l'affiche du 4 juillet le laissait penser.",
+        to: 'c2_boulangerieOk'
+      }
+    },
+
+    c2_boulangerieOk: { title: "« Montre-moi cette photo »",
+      text: [
+        "Mme Dumont plisse les yeux devant ton téléphone. <span class='speech'>« Je n'ai pas mes lunettes… Mais attends, la fête de la rue ? Ma fille Julie a publié des tas de photos de cette soirée-là dans le groupe des voisins. Va voir ! »</span>"
+      ],
+      clues: ['c2_dumont'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c2_hall' } ]
+    },
+
+    c2_groupe: { title: "Montrival entre voisins",
+      text: [
+        "Tu ouvres le groupe des habitants. Ce matin, la photo du Hibou a déjà été partagée des dizaines de fois. Tu remontes, tu remontes… jusqu'au mois de juillet.",
+        fil("Montrival entre voisins", [
+          ["Le Hibou 🦉", "ce matin, 6 h 15", "Cambriolage cette nuit rue du Moulin ! Regardez la photo ! Protégez-vous, achetez une alarme ! 📷"],
+          ["Sandra M.", "ce matin, 7 h 02", "Partagé ! On n'est plus en sécurité nulle part 😱"],
+          ["…", "", "<i>Tu remontes plus loin dans les messages…</i>"],
+          ["Paul V.", "dimanche 5 juillet, 10 h 12", "Merci à tous pour la fête d'hier soir ! Vivement l'année prochaine 🎉"],
+          ["Gérard L.", "samedi 4 juillet, 23 h 56", "Ha ha ! Bravo Marc, quel sportif ! Tout en noir, on dirait un vrai cambrioleur 😄"],
+          ["Julie D.", "samedi 4 juillet, 23 h 41", "Quand papa oublie ses clés pendant la fête de la rue… il rentre par la fenêtre ! 😂 📷 <i>(la même photo que celle du Hibou)</i>"]
+        ])
+      ],
+      enigme: { kind: 'qcm',
+        title: "📱 L'homme à la fenêtre",
+        question: "Relis les messages de juillet. Qui est l'homme qui passe par la fenêtre, sur la photo ?",
+        options: [
+          "Un cambrioleur inconnu",
+          "Marc Dumont, le boulanger",
+          "Gérard L., un voisin de la rue",
+          "Paul V., l'organisateur de la fête"
+        ],
+        answer: 1,
+        hint: "Julie dit que c'est son « papa ». Julie D., c'est la fille de Mme Dumont. Et dans le message suivant, Gérard appelle l'homme par son prénom…",
+        success: "Bravo ! Julie D. est Julie Dumont : l'homme sur la photo est son papa, Marc Dumont, le boulanger. Il avait oublié ses clés pendant la fête et il est rentré chez lui par la fenêtre du fournil. Le « cambrioleur » était chez lui !",
+        to: 'c2_groupeOk'
+      }
+    },
+
+    c2_groupeOk: { title: "Le cambrioleur était chez lui",
+      text: [
+        "La photo a été publiée le samedi 4 juillet, à 23 h 41. Le Hibou l'a simplement copiée, six mois plus tard, en inventant une autre histoire. Le journal a surement parlé de cette fête l'été dernier : ce serait une source de plus."
+      ],
+      clues: ['c2_julie'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c2_hall' } ]
+    },
+
+    c2_archives: { title: "Les archives du journal",
+      text: [
+        "Au sous-sol de la rédaction, les anciens numéros du <i>Courrier de Montrival</i> sont rangés dans des cartons. Tu trouves celui du mercredi 8 juillet. Hélas ! Le carton a pris l'eau : quand tu sors la page de la rue du Moulin, elle se déchire en six morceaux.",
+        "Tu étales les morceaux sur une table."
+      ],
+      enigme: { kind: 'order',
+        title: "🧩 L'article en morceaux",
+        question: "Remets les six morceaux dans l'ordre pour reconstituer le début de l'article. Attention : il contient deux phrases !",
+        items: [
+          "qui avait oublié ses clés,",
+          "le samedi 4 juillet.",
+          "Pendant la fête,",
+          "est rentré chez lui par la fenêtre !",
+          "La rue du Moulin a fêté l'été",
+          "le boulanger Marc Dumont,"
+        ],
+        answer: [4, 1, 2, 5, 0, 3],
+        incomplete: "Touche les <b>6</b> morceaux, dans l'ordre de l'article, avant de valider.",
+        hint: "Deux morceaux commencent par une majuscule. Laquelle des deux phrases doit venir en premier ? Indice : « Pendant la fête » parle d'une fête dont on a déjà parlé avant. Ensuite, chaque morceau doit continuer le précédent. Relis tout à voix basse pour vérifier.",
+        success: "Bravo ! « La rue du Moulin a fêté l'été le samedi 4 juillet. Pendant la fête, le boulanger Marc Dumont, qui avait oublié ses clés, est rentré chez lui par la fenêtre ! »",
+        to: 'c2_archivesOk'
+      }
+    },
+
+    c2_archivesOk: { title: "Une deuxième source",
+      text: [
+        "Le journal lui-même avait raconté l'histoire, l'été dernier ! Avec le message de Julie, tu as maintenant deux sources qui disent la même chose. Exactement ce que demande la charte."
+      ],
+      clues: ['c2_archives'],
+      prompt: "",
+      choices: [ { label: "Remonter à ton bureau", to: 'c2_hall' } ]
+    },
+
+    c2_soir: { title: "17 h, à la rédaction",
+      text: [
+        "Mme Benali te regarde par-dessus ses lunettes. <span class='speech'>« Alors, ce cambriolage ? Qu'écrit-on demain ? »</span>"
+      ],
+      prompt: "Quel titre proposes-tu pour l'article de demain ?",
+      choices: [
+        { label: "« Une photo de juillet fait croire à un cambriolage »", to: 'c2_preuves', accuse: true },
+        { label: "« Cambriolage cette nuit à la boulangerie Dumont ! »", to: 'c2_finVol', accuse: true },
+        { label: "« Rue du Moulin : la police ne fait rien contre les voleurs »", to: 'c2_finPolice', accuse: true },
+        { label: "« La boulangerie Dumont cambriolée pendant la fête de juillet »", to: 'c2_finEte', accuse: true },
+        { label: "Pas d'article : cette photo ne nous concerne pas", to: 'c2_finRien', accuse: true },
+        { label: "Je n'ai pas fini : je retourne enquêter", to: 'c2_hall' }
+      ]
+    },
+
+    c2_preuves: { title: "Tes preuves",
+      text: [
+        "<span class='speech'>« Une vieille photo ? »</span> Mme Benali croise les bras. <span class='speech'>« C'est grave, d'accuser le Hibou de mentir. Montre-moi ce que tu as. »</span> Tu ouvres ton carnet."
+      ],
+      dynamic: g => listePreuves(g),
+      auto: g => { const n = nbPreuves(g); return n >= 5 ? 'c2_fin' : n >= 3 ? 'c2_moitie' : 'c2_sansPreuve'; },
+      autoLabel: "Voir la réaction de Mme Benali"
+    },
+
+    c2_fin: { title: "La photo avait six mois",
+      text: [
+        "Mme Benali relit tout, puis hoche la tête. <span class='speech'>« L'affiche, les feuilles, les barreaux, le message de Julie et notre propre journal… Tu as daté cette photo mieux qu'un détective ! »</span>",
+        "Le lendemain, ton article parait dans la page des jeunes, avec la photo de Marc Dumont qui rit devant son four :",
+        "<div class='doc affiche'><h4>📰 La photo du « cambrioleur » avait six mois !</h4>Hier, une photo a fait le tour de Montrival : on y voyait un homme entrer par la fenêtre de la boulangerie Dumont. Il ne s'agissait pas d'un cambriolage, mais du boulanger lui-même, qui avait oublié ses clés pendant la fête de la rue du Moulin, le 4 juillet dernier. Rien n'a été volé. Avant de partager une photo, demandez-vous quand elle a été prise !</div>",
+        "<span class='speech'>« Une dernière chose »</span>, ajoute Mme Benali, songeuse. <span class='speech'>« La semaine dernière, un loup. Aujourd'hui, un cambrioleur. Et chaque fois, il veut faire peur. Cette fois, il pousse même les gens à acheter des alarmes… Pourquoi ? »</span>",
+        "Le soir même, un nouveau message arrive :",
+        courriel("Le Hibou 🦉 (adresse cachée)", "Tu te crois malin ?",
+          "Les photos, tu sais les vérifier. Bravo.<br>Mais tu n'oseras pas contester les paroles du commissaire de police lui-même !<br>Écoute bien Radio Montrival mardi prochain, à midi…<br>— Le Hibou 🦉")
+      ],
+      ending: { type: 'win', title: "Bravo, reporter ! Tu as prouvé que la photo était ancienne. Mais le Hibou prépare déjà son prochain coup… La suite au chapitre 3 !" }
+    },
+
+    c2_moitie: { title: "Pas tout à fait",
+      text: [
+        "<span class='speech'>« Tu as peut-être raison »</span>, dit Mme Benali, <span class='speech'>« mais si nous disons que le Hibou ment, il nous faut des preuves solides. Une affiche, ça peut rester collée des mois sur un mur ! »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'half', title: "Tu es sur la bonne piste, mais il te faut plus de preuves. As-tu observé la saison sur la photo, comparé avec la façade d'aujourd'hui, parlé à Mme Dumont, cherché dans le groupe des voisins et dans les archives ?" }
+    },
+
+    c2_sansPreuve: { title: "Sans preuve",
+      text: [
+        "<span class='speech'>« Et comment le sais-tu ? »</span> demande Mme Benali. <span class='speech'>« Relis la charte : une photo peut tromper. Qui l'a prise, quand et où ? »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'lose', title: "Il te faut des preuves ! Cherche quand cette photo a été prise, et qui est vraiment l'homme à la fenêtre." }
+    },
+
+    c2_finVol: { title: "Le faux cambriolage",
+      text: [
+        "<span class='speech'>« Un cambriolage cette nuit ? »</span> Mme Benali fronce les sourcils. <span class='speech'>« Regarde mieux cette photo : es-tu sûr qu'elle a été prise cette nuit ? Si nous la publions et qu'elle est fausse, nous accusons peut-être un innocent ! »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'lose', title: "Publier une photo sans savoir quand elle a été prise, c'est faire le travail du Hibou à sa place ! Commence par chercher sa date." }
+    },
+
+    c2_finEte: { title: "Cambriolée en juillet ?",
+      text: [
+        "<span class='speech'>« Tu as raison sur un point : la photo date bien de la fête de juillet »</span>, dit Mme Benali. <span class='speech'>« Mais as-tu découvert qui est l'homme à la fenêtre ? Si ce n'était pas un voleur, il n'y a jamais eu de cambriolage, ni cette nuit, ni en juillet ! »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'half', title: "La date est juste, mais l'histoire ne l'est pas. Qui est vraiment l'homme qui passe par la fenêtre ? Les voisins et les archives du journal peuvent te le dire." }
+    },
+
+    c2_finPolice: { title: "Les mots du Hibou",
+      text: [
+        "<span class='speech'>« La police ne fait rien ? »</span> Mme Benali secoue la tête. <span class='speech'>« Mais c'est exactement ce qu'écrit le Hibou ! Il n'y a même pas eu de cambriolage. Si nous écrivons ça, nous répétons ses mots sans les vérifier. »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'lose', title: "Ce titre répète le message du Hibou. Vérifie d'abord s'il y a vraiment eu un cambriolage : quand la photo a-t-elle été prise, et qui y voit-on ?" }
+    },
+
+    c2_finRien: { title: "Le silence",
+      text: [
+        "<span class='speech'>« Rien ? »</span> Mme Benali secoue la tête. <span class='speech'>« Mais cette photo circule partout ! Les gens ont peur, et la boulangerie Dumont passe pour un lieu dangereux. Notre rôle, c'est de dire ce qui s'est vraiment passé. »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'half', title: "Cette photo fait peur à tout Montrival : il faut découvrir ce qu'elle montre vraiment, pour pouvoir l'expliquer aux lecteurs !" }
+    }
+  });
+  /* =====================================================================
+     LA GAZETTE DE MONTRIVAL — CHAPITRE 3 — CE QU'IL A VRAIMENT DIT (niveau 2)
+     Compétence : une citation coupée peut dire le contraire de ce qui a été dit ;
+     retrouver la phrase complète, avec ce qui vient avant et après ;
+     des chiffres vrais peuvent tromper quand on les choisit pour faire peur.
+     ===================================================================== */
+  const C3_EMISSION = transcription("Midi Montrival — mardi 26 janvier — réécoute de l'émission", [
+    ["Sophie (l'animatrice)", "Commissaire Leroy, depuis l'histoire de la rue du Moulin, beaucoup d'habitants ont peur. Que leur dites-vous ?"],
+    ["Commissaire Leroy", "D'abord, je veux rassurer tout le monde. J'entends parfois des gens dire : “Il n'y a plus rien à faire, les cambrioleurs sont partout.” C'est complètement faux. Cette année, à Montrival, il y a eu moins de cambriolages que l'année passée. Et la photo de la rue du Moulin, tout le monde le sait maintenant : c'était le boulanger !"],
+    ["Sophie", "Alors, que conseillez-vous ? Faut-il acheter une alarme ?"],
+    ["Commissaire Leroy", "Ce n'est pas nécessaire pour tout le monde. Des gestes simples suffisent souvent : fermez toujours vos fenêtres, même pour quelques minutes, et prévenez un voisin quand vous partez en vacances."]
+  ]);
+
+  Object.assign(CLUES, {
+    c3_citation:  "Mardi 26 janvier à 14 h 20, le Hibou a écrit que le commissaire Leroy avait dit à la radio : « Il n'y a plus rien à faire, les cambrioleurs sont partout. »",
+    c3_radio:     "Dans l'émission, le commissaire dit : « J'entends parfois des gens dire » ces mots-là. Ce ne sont pas ses idées : il répète ce que disent d'autres personnes.",
+    c3_coupe:     "Juste après, le commissaire ajoute : « C'est complètement faux. » Le Hibou a supprimé cette phrase… et le début de la phrase.",
+    c3_classe:    "Le commissaire a dit qu'il y a moins de cambriolages et qu'il suffit souvent de gestes simples. « Il n'y a plus rien à faire », « la police abandonne » et « achetez une alarme », c'est le Hibou qui le lui fait dire.",
+    c3_chiffres:  "Chiffres de la police : 31 cambriolages en 2023, 27 en 2024, 24 en 2025, 18 en 2026. Le « doublement » du Hibou, c'est 1 cambriolage en novembre et 2 en décembre.",
+    c3_visiteur:  "Mardi à 13 h 45, un homme est venu chercher l'enregistrement de l'émission à Radio Montrival. Le message du Hibou est parti à 14 h 20, 35 minutes plus tard.",
+    c3_porteclef: "Le visiteur a oublié ses clés au studio. Sur la médaille de son porte-clés, un hibou est gravé, avec deux lettres : G. S."
+  });
+
+  CHAPITRES.push({
+    n: 3, titre: "Ce qu'il a vraiment dit", niveau: 2, pret: true,
+    resume: "Le Hibou cite le commissaire de police. Mais a-t-il vraiment dit ça ?",
+    first: 'c3_debut',
+    preuves: ['c3_radio', 'c3_coupe', 'c3_classe', 'c3_chiffres', 'c3_visiteur', 'c3_porteclef'],
+    endings: [
+      { id: 'c3_fin',        label: "📰 Le contraire" },
+      { id: 'c3_moitie',     label: "🤔 Pas tout à fait" },
+      { id: 'c3_sansPreuve', label: "😶 Sans preuve" },
+      { id: 'c3_finAvoue',   label: "🎙️ La fausse citation" },
+      { id: 'c3_finInvente', label: "✏️ Pas tout à fait inventé" },
+      { id: 'c3_finDouble',  label: "📈 Le faux doublement" },
+      { id: 'c3_finRien',    label: "🤐 Le silence" }
+    ]
+  });
+
+  Object.assign(S, {
+    c3_debut: { title: "Les mots du commissaire",
+      text: [
+        "Nous sommes le mercredi 27 janvier. Il fait toujours aussi froid à Montrival. Quand tu entres à la rédaction, Mme Benali a imprimé un message et l'a posé sur ton bureau. <span class='speech'>« Il nous l'a envoyé hier, juste après l'émission de radio dont il parlait. Il l'a aussi publié dans le groupe des voisins : tout le monde ne parle que de ça. »</span>",
+        courriel("Le Hibou 🦉 (adresse cachée) — mardi 26 janvier, 14 h 20", "SCANDALE !",
+          "Scandale à Montrival !<br>Ce midi, sur Radio Montrival, le commissaire Leroy l'a avoué lui-même :<br>« Il n'y a plus rien à faire, les cambrioleurs sont partout. »<br>Même la police abandonne !<br>Protégez-vous : achetez une alarme.<br>— Le Hibou 🦉"),
+        "<span class='speech'>« Avant tout, il faut savoir exactement ce que le Hibou prétend que le commissaire a dit »</span>, explique Mme Benali. <span class='speech'>« Dans son message, il mélange ses propres mots et ceux du commissaire. »</span>"
+      ],
+      enigme: { kind: 'phrase',
+        title: "💬 Les mots exacts",
+        question: "Touche la phrase du message que le Hibou présente comme les mots exacts du commissaire. Puis valide.",
+        passage: [
+          "Scandale à Montrival !",
+          "Ce midi, sur Radio Montrival, le commissaire Leroy l'a avoué lui-même :",
+          "« Il n'y a plus rien à faire, les cambrioleurs sont partout. »",
+          "Même la police abandonne !",
+          "Protégez-vous : achetez une alarme."
+        ],
+        answer: [2],
+        pieges: { 0: "Ce sont les mots du Hibou : il donne son avis sur l'affaire.",
+                  1: "Cette phrase annonce que le commissaire va parler… mais ses mots arrivent juste après les deux-points.",
+                  3: "Ici, c'est le Hibou qui tire sa propre conclusion. Il n'y a pas de guillemets.",
+                  4: "C'est le conseil habituel du Hibou, pas les mots du commissaire." },
+        hint: "Quand on rapporte les mots exacts de quelqu'un, on les place entre guillemets : « … ». Cherche les guillemets !",
+        success: "Exact ! Les guillemets « … » montrent que ce sont, soi-disant, les mots exacts du commissaire. Le reste, ce sont les commentaires du Hibou.",
+        to: 'c3_debutOk'
+      }
+    },
+
+    c3_debutOk: { title: "Une nouvelle règle",
+      text: [
+        "Mme Benali prend un feutre et ajoute une ligne à la charte du jeune reporter : <i>« 6. Une citation peut tromper : retrouve-la en entier, avec ce qui vient avant et après. »</i>",
+        "<span class='speech'>« L'émission de Radio Montrival peut se réécouter sur leur site. Et le commissariat est juste en face de la radio. Tu as jusqu'à 17 h ! »</span>"
+      ],
+      clues: ['c3_citation'],
+      prompt: "",
+      choices: [ { label: "Commencer l'enquête", to: 'c3_hall' } ]
+    },
+
+    c3_hall: { title: "À la rédaction",
+      text: [
+        "Tu relis le message du Hibou dans ton carnet. Par où commencer ?"
+      ],
+      prompt: "Que fais-tu ?",
+      choices: [
+        { label: "🎧 Réécouter l'émission de radio", to: 'c3_radio' },
+        { label: "✂️ Comparer la citation du Hibou et l'émission", to: 'c3_comparer', requires: 'c3_radio' },
+        { label: "🗂️ Trier : ce que le commissaire a dit, ce que le Hibou lui fait dire", to: 'c3_classer', requires: 'c3_coupe' },
+        { label: "👮 Aller au commissariat", to: 'c3_commissariat', requires: 'c3_radio' },
+        { label: "📻 Aller au studio de Radio Montrival", to: 'c3_studio', requires: 'c3_chiffres' },
+        { label: "17 h : je retourne voir Mme Benali", to: 'c3_soir', accuse: true, requires: 'c3_radio' }
+      ]
+    },
+
+    c3_radio: { title: "La réécoute",
+      text: [
+        "Tu mets ton casque et tu lances la réécoute de « Midi Montrival ». Sophie, l'animatrice, pose sa première question : <span class='speech'>« Commissaire Leroy, depuis l'histoire de la rue du Moulin, beaucoup d'habitants ont peur. Que leur dites-vous ? »</span> Voici la réponse du commissaire, phrase par phrase."
+      ],
+      enigme: { kind: 'phrase',
+        title: "🎧 La réponse du commissaire",
+        question: "Touche la phrase où le commissaire prononce les mots que le Hibou a cités. Puis valide.",
+        passage: [
+          "« D'abord, je veux rassurer tout le monde. »",
+          "« J'entends parfois des gens dire : “Il n'y a plus rien à faire, les cambrioleurs sont partout.” »",
+          "« C'est complètement faux. »",
+          "« Cette année, à Montrival, il y a eu moins de cambriolages que l'année passée. »",
+          "« Et la photo de la rue du Moulin, tout le monde le sait maintenant : c'était le boulanger ! »"
+        ],
+        dialogue: true,
+        answer: [1],
+        pieges: { 0: "Dans cette phrase, le commissaire veut rassurer. Cherche les mots exacts que cite le Hibou.",
+                  2: "Cette phrase est très importante… mais ce ne sont pas les mots que cite le Hibou. Relis la phrase juste avant.",
+                  3: "Ici, le commissaire parle du nombre de cambriolages. Cherche « Il n'y a plus rien à faire ».",
+                  4: "Cette phrase parle de la photo de la rue du Moulin. Cherche « Il n'y a plus rien à faire »." },
+        hint: "Cherche la phrase qui contient « Il n'y a plus rien à faire, les cambrioleurs sont partout ». Puis lis bien ce qu'il y a juste avant ces mots.",
+        success: "Trouvé ! Le commissaire prononce bien ces mots… mais il commence par « J'entends parfois des gens dire ». Ce n'est donc pas son avis : il répète ce que disent d'autres personnes !",
+        to: 'c3_radioOk'
+      }
+    },
+
+    c3_radioOk: { title: "Pas son avis",
+      text: [
+        "Tu écoutes la fin de l'émission. Sophie demande s'il faut acheter une alarme, et le commissaire donne quelques conseils. Tu as maintenant toute l'émission sous les yeux.",
+        C3_EMISSION
+      ],
+      clues: ['c3_radio'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c3_hall' } ]
+    },
+
+    c3_comparer: { title: "Ce qui a disparu",
+      text: [
+        "Tu poses côte à côte la citation du Hibou et l'émission complète.",
+        courriel("Le Hibou 🦉 (adresse cachée)", "SCANDALE ! (extrait)", "…le commissaire Leroy l'a avoué lui-même :<br>« Il n'y a plus rien à faire, les cambrioleurs sont partout. »<br>Même la police abandonne !…"),
+        C3_EMISSION
+      ],
+      enigme: { kind: 'mot',
+        title: "✂️ La phrase coupée",
+        question: "Juste après les mots cités par le Hibou, le commissaire prononce une petite phrase qui change tout. Le Hibou l'a supprimée. Recopie-la exactement, mot pour mot et sans faute d'orthographe.",
+        answers: ["C'est complètement faux", "c'est completement faux", "c est completement faux", "completement faux", "complètement faux"],
+        hint: "Dans l'émission, retrouve « …les cambrioleurs sont partout. » Quelle est la phrase qui vient juste après ? Recopie-la.",
+        success: "Exactement : « C'est complètement faux. » Le Hibou a gardé les mots que le commissaire voulait CONTREDIRE, et il a supprimé la phrase où il les contredit. Avec seulement quelques mots en moins, la citation dit le contraire de ce qui a été dit !",
+        to: 'c3_comparerOk'
+      }
+    },
+
+    c3_comparerOk: { title: "Une citation à l'envers",
+      text: [
+        "Tu résumes dans ton carnet : le Hibou a enlevé le début de la phrase (« J'entends parfois des gens dire ») et la phrase suivante (« C'est complètement faux »). Il n'a rien inventé… et pourtant, tout est faux !"
+      ],
+      clues: ['c3_coupe'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c3_hall' } ]
+    },
+
+    c3_classer: { title: "Qui a dit quoi ?",
+      text: [
+        "Mme Benali te demande un tableau clair pour l'article : d'un côté, ce que le commissaire pense vraiment ; de l'autre, ce que le Hibou lui fait dire. Relis bien toute l'émission.",
+        C3_EMISSION
+      ],
+      enigme: { kind: 'classify',
+        title: "🗂️ Le vrai et le faux commissaire",
+        question: "Pour chaque idée, dis si le commissaire la pense vraiment ou si c'est le Hibou qui la lui fait dire.",
+        categories: ["Le commissaire le pense vraiment", "Le Hibou le lui fait dire"],
+        items: [
+          { label: "Même la police abandonne.", answer: 1 },
+          { label: "Il n'y a plus rien à faire contre les cambrioleurs.", answer: 1 },
+          { label: "Il y a eu moins de cambriolages cette année que l'année passée.", answer: 0 },
+          { label: "Tout le monde doit acheter une alarme.", answer: 1 },
+          { label: "Sur la photo de la rue du Moulin, c'était le boulanger.", answer: 0 },
+          { label: "Il faut fermer ses fenêtres, même pour quelques minutes.", answer: 0 }
+        ],
+        hint: "Pour chaque idée, cherche-la dans l'émission. Si le commissaire la dit lui-même, il la pense. S'il dit le contraire (« C'est complètement faux », « Ce n'est pas nécessaire pour tout le monde »), ou s'il ne la dit pas du tout, c'est le Hibou qui la lui fait dire.",
+        success: "Parfait ! Le commissaire pense que les cambriolages diminuent et que des gestes simples suffisent souvent. « Plus rien à faire », « la police abandonne », « achetez une alarme » : ce sont les idées du Hibou, pas les siennes.",
+        to: 'c3_classerOk'
+      }
+    },
+
+    c3_classerOk: { title: "Le tableau de Mme Benali",
+      text: [
+        "Le tableau est prêt. Encore une fois, le Hibou pousse les gens à acheter une alarme… alors que le commissaire dit exactement le contraire."
+      ],
+      clues: ['c3_classe'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c3_hall' } ]
+    },
+
+    c3_commissariat: { title: "Le commissariat",
+      text: [
+        "Le commissaire Leroy te reçoit dans son bureau, l'air fatigué. <span class='speech'>« Ce Hibou m'a fait dire le contraire de ce que j'ai dit ! Et ce matin, il a recommencé. Regarde. »</span> Il te montre son téléphone :",
+        fil("Montrival entre voisins", [
+          ["Le Hibou 🦉", "ce matin, 7 h 05", "Les cambriolages ont DOUBLÉ en un mois à Montrival ! Regardez ce graphique ! 😱 Achetez une alarme !"]
+        ]),
+        barres("Cambriolages à Montrival (graphique du Hibou)", [["novembre", 1], ["décembre", 2]], 2),
+        "<span class='speech'>« Ses chiffres ne sont pas faux »</span>, soupire le commissaire. <span class='speech'>« Mais regarde nos chiffres complets. »</span>",
+        "<div class='doc affiche'><h4>👮 Cambriolages à Montrival — chiffres de la police</h4>" +
+          "<table class='tab'><tr><th>Année</th><th>2023</th><th>2024</th><th>2025</th><th>2026</th></tr><tr><td>Cambriolages</td><td>31</td><td>27</td><td>24</td><td>18</td></tr></table>" +
+          "<p style='margin:10px 0 4px'><b>Détail de l'année 2026</b></p>" +
+          "<table class='tab'><tr><th>janv.</th><th>févr.</th><th>mars</th><th>avril</th><th>mai</th><th>juin</th></tr><tr><td>3</td><td>2</td><td>3</td><td>1</td><td>2</td><td>1</td></tr>" +
+          "<tr><th>juil.</th><th>aout</th><th>sept.</th><th>oct.</th><th>nov.</th><th>déc.</th></tr><tr><td>1</td><td>1</td><td>1</td><td>0</td><td>1</td><td>2</td></tr></table></div>"
+      ],
+      enigme: { kind: 'qcm', multi: true,
+        title: "📊 Les vrais chiffres",
+        question: "Compare le graphique du Hibou et les chiffres de la police. Quelles phrases sont vraies ? Coche toutes les bonnes réponses.",
+        options: [
+          "Entre novembre et décembre 2026, le nombre de cambriolages a bien doublé.",
+          "Les cambriolages augmentent chaque année depuis 2023.",
+          "Décembre est le mois de 2026 où il y a eu le plus de cambriolages.",
+          "Ce « doublement », c'est seulement un cambriolage de plus.",
+          "En 2026, il y a eu moins de cambriolages qu'en 2025.",
+          "En 2026, il y a eu 2 cambriolages par mois, en moyenne."
+        ],
+        answer: [0, 3, 4],
+        hint: "Vérifie chaque phrase dans les tableaux. Novembre : 1, décembre : 2. Compare aussi les années entre elles. Quels mois de 2026 ont plus de 2 cambriolages ? Et 2 cambriolages par mois pendant 12 mois, cela ferait combien en tout ?",
+        success: "Bien calculé ! Le Hibou dit vrai : de 1 à 2, ça double… mais ce n'est qu'un cambriolage de plus. Sur plusieurs années, les cambriolages diminuent (31, 27, 24, 18). En janvier et en mars, il y en a eu 3, plus qu'en décembre. Et 18 cambriolages en 12 mois, cela fait 1,5 par mois, pas 2. Le Hibou a choisi les deux seuls mois qui font peur !",
+        to: 'c3_commissariatOk'
+      }
+    },
+
+    c3_commissariatOk: { title: "Des chiffres choisis",
+      text: [
+        "<span class='speech'>« Il prend un petit morceau de vérité et il le montre de façon à faire peur »</span>, dit le commissaire. <span class='speech'>« Au fait, Sophie, de la radio, m'a téléphoné : quelqu'un est venu chercher l'enregistrement de l'émission juste avant le message du Hibou. Va la voir, c'est en face. »</span>"
+      ],
+      clues: ['c3_chiffres'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c3_hall' } ]
+    },
+
+    c3_studio: { title: "Radio Montrival",
+      text: [
+        "Sophie, l'animatrice, t'accueille dans le petit studio de Radio Montrival. <span class='speech'>« Oui, c'était mardi. Notre émission « Midi Montrival » commence à midi pile et dure une demi-heure. Le monsieur est arrivé une heure et quart après la fin de l'émission. Il voulait une copie de l'enregistrement : il disait qu'il était un auditeur passionné. Il portait une grosse écharpe et un bonnet, je n'ai pas bien vu son visage. »</span>"
+      ],
+      enigme: { kind: 'heure',
+        title: "⏱️ L'heure du visiteur",
+        question: "À quelle heure le visiteur est-il arrivé à Radio Montrival ?",
+        answer: { h: 13, m: 45 },
+        hint: "Calcule en deux étapes. D'abord : l'émission commence à 12 h et dure une demi-heure (30 minutes). À quelle heure se termine-t-elle ? Ensuite, ajoute une heure et quart (1 h 15).",
+        success: "13 h 45 ! L'émission s'est terminée à 12 h 30, et le visiteur est arrivé 1 h 15 plus tard. Et le message du Hibou est parti à 14 h 20… seulement 35 minutes après !",
+        to: 'c3_studioOk'
+      }
+    },
+
+    c3_studioOk: { title: "Un auditeur passionné ?",
+      text: [
+        "Un visiteur emmitouflé qui emporte l'enregistrement à 13 h 45, et la citation coupée qui part à 14 h 20… Ça ressemble beaucoup au Hibou !",
+        "<span class='speech'>« Attends »</span>, dit Sophie. <span class='speech'>« Il a oublié ses clés au studio ! Il s'était assis pour attendre sa copie. Je ne les ai pas encore rangées… mais je ne sais plus lesquelles c'est, il y a plusieurs trousseaux sur la table. Viens voir. »</span>"
+      ],
+      clues: ['c3_visiteur'],
+      prompt: "",
+      choices: [ { label: "Observer la table du studio", to: 'c3_table' } ]
+    },
+
+    c3_table: { title: "La table du studio",
+      text: [
+        "Sur la grande table du studio, au milieu des micros, des casques, des tasses et des papiers, tu comptes trois trousseaux de clés.",
+        "<span class='speech'>« Il y a mes clés à moi »</span>, dit Sophie. <span class='speech'>« Je les reconnais toujours : mon porte-clés est un petit micro doré. Celles de Bruno, notre technicien, sont accrochées à un badge rouge de la radio. Bruno, lui, s'assied toujours devant la table de mixage. Le visiteur, je m'en souviens, s'est installé sur la chaise à côté de la plante verte, contre la fenêtre. »</span>"
+      ],
+      enigme: { kind: 'spot',
+        title: "🔑 L'objet oublié",
+        question: "Trois trousseaux de clés sont posés sur la table. Touche celui que le visiteur a oublié, puis valide.",
+        img: IMG + 'gazette_studio.webp',
+        alt: "Le studio de Radio Montrival : une table avec des micros, des casques, des tasses et des papiers",
+        zone: { x1: 0.75, y1: 0.63, x2: 0.86, y2: 0.75 },
+        hint: "Élimine d'abord les clés que Sophie a reconnues : le micro doré, ce sont les siennes ; le badge rouge, ce sont celles de Bruno. Puis regarde où s'était assis le visiteur : à côté de la plante verte, contre la fenêtre.",
+        success: "C'est bien celui-là : ni micro doré, ni badge rouge, et posé devant la chaise près de la plante verte. Au bout de l'anneau pend une petite médaille ronde. Tu la retournes : un hibou est gravé dessus, avec deux lettres, « G. S. » !",
+        to: 'c3_tableOk'
+      }
+    },
+
+    c3_tableOk: { title: "G. S.",
+      text: [
+        "Un hibou, encore un hibou ! Et deux lettres : G. S. Sophie te prête le trousseau : <span class='speech'>« Garde-le pour ton enquête. Si son propriétaire revient, je saurai où il est. »</span>"
+      ],
+      clues: ['c3_porteclef'],
+      prompt: "",
+      choices: [ { label: "Retourner à la rédaction", to: 'c3_hall' } ]
+    },
+
+    c3_soir: { title: "17 h, à la rédaction",
+      text: [
+        "Mme Benali a déjà laissé une place libre sur la page des jeunes. <span class='speech'>« Alors ? Le commissaire a-t-il vraiment dit ça ? Qu'écrit-on demain ? »</span>"
+      ],
+      prompt: "Quel titre proposes-tu pour l'article de demain ?",
+      choices: [
+        { label: "« Le commissaire l'avoue : il n'y a plus rien à faire ! »", to: 'c3_finAvoue', accuse: true },
+        { label: "« Le Hibou a inventé une phrase que personne n'a jamais dite »", to: 'c3_finInvente', accuse: true },
+        { label: "« Les cambriolages ont doublé à Montrival »", to: 'c3_finDouble', accuse: true },
+        { label: "« Une phrase coupée fait dire au commissaire l'inverse de sa pensée »", to: 'c3_preuves', accuse: true },
+        { label: "Pas d'article : c'est une affaire entre le Hibou et la police", to: 'c3_finRien', accuse: true },
+        { label: "Je n'ai pas fini : je retourne enquêter", to: 'c3_hall' }
+      ]
+    },
+
+    c3_preuves: { title: "Tes preuves",
+      text: [
+        "<span class='speech'>« Le contraire ? »</span> Mme Benali pose son stylo. <span class='speech'>« C'est une accusation sérieuse. Montre-moi tout. »</span> Tu ouvres ton carnet."
+      ],
+      dynamic: g => listePreuves(g),
+      auto: g => { const n = nbPreuves(g); return n >= 5 ? 'c3_fin' : n >= 3 ? 'c3_moitie' : 'c3_sansPreuve'; },
+      autoLabel: "Voir la réaction de Mme Benali"
+    },
+
+    c3_fin: { title: "Le contraire",
+      text: [
+        "Mme Benali lit, relit, puis éclate de rire. <span class='speech'>« Il a coupé une phrase en deux et il a choisi deux mois sur douze ! Bravo : tu as tout retrouvé. »</span>",
+        "Le lendemain, ton article parait dans la page des jeunes :",
+        "<div class='doc affiche'><h4>📰 « Plus rien à faire » ? Le commissaire a dit exactement le contraire !</h4>Mardi, à la radio, le commissaire Leroy a dit : « J'entends parfois des gens dire : “Il n'y a plus rien à faire, les cambrioleurs sont partout.” C'est complètement faux. » Un message anonyme n'a gardé que le milieu de sa phrase. Les chiffres de la police le montrent : les cambriolages diminuent à Montrival depuis quatre ans. Quand vous lisez une citation, demandez-vous ce qui a été dit avant et après !</div>",
+        "Mme Benali fait tourner le porte-clés entre ses doigts. <span class='speech'>« Un loup, un cambrioleur, un commissaire qui abandonne… Et à chaque fois : « Achetez une alarme ! » Et maintenant, un hibou en métal avec deux lettres : G. S. Je crois que nous approchons du but. »</span>",
+        "Ce soir-là, un dernier message arrive :",
+        courriel("Le Hibou 🦉 (adresse cachée)", "Tu ne me trouveras jamais",
+          "Tu es plus malin que je ne le pensais, petit reporter.<br>Mais tu ne sauras jamais qui je suis.<br>— Le Hibou 🦉")
+      ],
+      ending: { type: 'win', title: "Bravo, reporter ! Tu as retrouvé ce que le commissaire a vraiment dit. Et le Hibou a laissé une trace… La suite au chapitre 4 !" }
+    },
+
+    c3_moitie: { title: "Pas tout à fait",
+      text: [
+        "<span class='speech'>« Je te crois »</span>, dit Mme Benali, <span class='speech'>« mais si nous écrivons que le Hibou a déformé les paroles du commissaire, il nous faut des preuves solides, avec les mots exacts. »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'half', title: "Tu es sur la bonne piste, mais il te faut plus de preuves. As-tu comparé la citation et l'émission, trié qui a dit quoi, vérifié les chiffres au commissariat, interrogé Sophie à la radio ?" }
+    },
+
+    c3_sansPreuve: { title: "Sans preuve",
+      text: [
+        "<span class='speech'>« Comment le sais-tu ? »</span> demande Mme Benali. <span class='speech'>« Relis la règle 6 de la charte : une citation peut tromper. Retrouve-la en entier ! »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'lose', title: "Il te faut des preuves ! Réécoute l'émission en entier : qu'a dit le commissaire, juste avant et juste après ?" }
+    },
+
+    c3_finAvoue: { title: "La fausse citation",
+      text: [
+        "<span class='speech'>« Tu as réécouté l'émission en entier ? »</span> demande Mme Benali, les sourcils froncés. <span class='speech'>« Si nous publions ces mots sans vérifier ce qui vient avant et après, nous faisons dire au commissaire ce qu'il n'a peut-être pas dit ! »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'lose', title: "Publier une citation coupée, c'est faire le travail du Hibou à sa place ! Retrouve la phrase complète du commissaire." }
+    },
+
+    c3_finInvente: { title: "Pas tout à fait inventé",
+      text: [
+        "<span class='speech'>« Inventé ? »</span> Mme Benali fait la moue. <span class='speech'>« Attention : ces mots-là, le commissaire les a vraiment prononcés à la radio. Le Hibou ne les a pas inventés : il a fait autre chose. Si nous écrivons qu'il a tout inventé, c'est nous qui nous trompons ! »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'half', title: "Le commissaire a bien prononcé ces mots. Qu'a fait le Hibou, exactement ? Compare sa citation avec toute l'émission." }
+    },
+
+    c3_finDouble: { title: "Le faux doublement",
+      text: [
+        "<span class='speech'>« Doublé ? »</span> Mme Benali tapote les chiffres de la police. <span class='speech'>« De 1 à 2, oui… Mais sur l'année, les cambriolages diminuent ! Avec ce titre, nous ferions peur aux gens exactement comme le Hibou. »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'lose', title: "Ce chiffre est vrai, mais choisi pour faire peur. Regarde les chiffres de toute l'année et de plusieurs années." }
+    },
+
+    c3_finRien: { title: "Le silence",
+      text: [
+        "<span class='speech'>« Rien ? »</span> Mme Benali secoue la tête. <span class='speech'>« Tout Montrival croit que la police a abandonné ! Les gens ont peur. Si nous savons ce qui a vraiment été dit, nous devons l'écrire. »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'half', title: "Les habitants croient que le commissaire a baissé les bras : découvre ce qu'il a vraiment dit, pour pouvoir l'expliquer aux lecteurs !" }
+    }
+  });
+  /* =====================================================================
+     LA GAZETTE DE MONTRIVAL — CHAPITRE 4 — QUI EST LE HIBOU ? (niveau 3)
+     Compétence : croiser plusieurs documents (logo, dépliant, chiffres, planning,
+     témoignage) et des souvenirs des chapitres précédents ; un seul indice ne
+     suffit pas à accuser quelqu'un.
+     ===================================================================== */
+  const C4_DEPLIANT = "<div class='doc affiche'><h4>🦉 GROSJEAN SÉCURITÉ</h4>" +
+    "Les cambrioleurs sont partout, la police ne peut rien faire. Alors, protégez-vous : Grosjean Sécurité veille sur vous comme un hibou, jour et nuit !<br>" +
+    "✔ Devis gratuit &nbsp; ✔ Installation en 48 heures<br><i>Grosjean Sécurité, 3 place du Marché, Montrival</i></div>";
+
+  Object.assign(CLUES, {
+    c4_qui:      "Le Hibou a écrit : « On dit qu'un loup rôde », « Un voisin a tout photographié ! », « Habitants, protégez-vous : achetez vite une alarme ! », « Même la police abandonne ! ».",
+    c4_logo:     "Le hibou aux ailes déployées entre un G et un S, c'est le logo du magasin Grosjean Sécurité, 3 place du Marché. G. S. = Grosjean Sécurité.",
+    c4_slogan:   "Le dépliant de Grosjean Sécurité dit : « Les cambrioleurs sont partout, la police ne peut rien faire. Alors, protégez-vous : Grosjean Sécurité veille sur vous comme un hibou, jour et nuit ! »",
+    c4_memes:    "Les messages du Hibou et le dépliant de Grosjean Sécurité utilisent les mêmes idées : les cambrioleurs sont partout, la police ne fait rien, protégez-vous.",
+    c4_ventes:   "Grosjean Sécurité a vendu 51 alarmes en janvier : 2 la première semaine, 24 la dernière, 12 fois plus. Les ventes ont grimpé chaque semaine où le Hibou a envoyé un message.",
+    c4_planning: "Mardi 26 janvier, de 13 h à 15 h, seul Gilles Grosjean n'a personne pour dire où il était (« rendez-vous extérieur »). Serge Gilson était chez Mme Lambert, Gaëlle Simon au magasin.",
+    c4_trahi:    "M. Grosjean a parlé de la photo floue du loup « qu'il vous avait envoyée ». Or le journal ne l'a jamais publiée : seuls la rédaction… et le Hibou l'ont vue."
+  });
+
+  CHAPITRES.push({
+    n: 4, titre: "Qui est le Hibou ?", niveau: 3, pret: true,
+    resume: "Un porte-clés, deux lettres, trois fausses nouvelles. Qui se cache derrière le Hibou ?",
+    first: 'c4_debut',
+    preuves: ['c4_logo', 'c4_slogan', 'c4_memes', 'c4_ventes', 'c4_planning', 'c4_trahi'],
+    endings: [
+      { id: 'c4_fin',        label: "🦉 Le Hibou démasqué" },
+      { id: 'c4_moitie',     label: "🤔 Pas tout à fait" },
+      { id: 'c4_sansPreuve', label: "😶 Sans preuve" },
+      { id: 'c4_finGaelle',  label: "🔤 Les mauvaises initiales" },
+      { id: 'c4_finSerge',   label: "🔧 Le mauvais employé" },
+      { id: 'c4_finClient',  label: "🔑 Des centaines de porte-clés" },
+      { id: 'c4_finRien',    label: "🤐 Le silence" }
+    ]
+  });
+
+  Object.assign(S, {
+    c4_debut: { title: "La médaille",
+      text: [
+        "Nous sommes le mercredi 3 février. Depuis une semaine, le Hibou se tait. Mme Benali a posé le trousseau oublié à la radio sur son bureau et examine la médaille à la loupe. <span class='speech'>« Regarde bien : un hibou aux ailes déployées, placé entre un G et un S. Quelqu'un l'a fait graver exprès. »</span>",
+        "<span class='speech'>« Avant de chercher qui il est, rassemblons tout ce que le Hibou a écrit »</span>, dit-elle. <span class='speech'>« Attention : depuis trois semaines, beaucoup de gens ont parlé. Tous ne sont pas le Hibou ! Tu peux ouvrir ton carnet : tes souvenirs des chapitres précédents y sont notés. »</span>"
+      ],
+      enigme: { kind: 'classify',
+        title: "🧠 Qui a écrit quoi ?",
+        question: "Fais appel à ta mémoire : pour chaque phrase, dis si c'est le Hibou qui l'a écrite, ou quelqu'un d'autre.",
+        categories: ["Le Hibou l'a écrit", "Quelqu'un d'autre l'a dit"],
+        items: [
+          { label: "« On dit qu'un loup rôde à Montrival. »", answer: 0 },
+          { label: "« Il parait qu'il y en a toute une meute dans le parc. »", answer: 1 },
+          { label: "« J'entends parfois des gens dire : “Il n'y a plus rien à faire.” »", answer: 1 },
+          { label: "« Un voisin a tout photographié ! »", answer: 0 },
+          { label: "« Habitants, protégez-vous : achetez vite une alarme ! »", answer: 0 },
+          { label: "« Bravo Marc, quel sportif ! »", answer: 1 },
+          { label: "« Même la police abandonne ! »", answer: 0 }
+        ],
+        hint: "Le Hibou a écrit des courriels au journal et des messages dans le groupe des voisins. Mais d'autres personnes ont parlé aussi : des voisins dans le groupe, le commissaire à la radio, Gérard quand il félicitait le boulanger. Pour chaque phrase, demande-toi qui parlait, et à quel chapitre. Ton carnet peut t'aider.",
+        success: "Excellente mémoire ! « Une meute » : c'était Marc D., dans le groupe des voisins (chapitre 1). « J'entends parfois des gens dire » : le commissaire, à la radio (chapitre 3). « Bravo Marc » : Gérard, qui félicitait le boulanger (chapitre 2). Les quatre autres phrases viennent du Hibou : « On dit qu'un loup rôde » dans le groupe des voisins (chapitre 1), « Un voisin a tout photographié ! » et « Habitants, protégez-vous » dans son courriel sur le cambrioleur (chapitre 2), « Même la police abandonne ! » dans son courriel sur le commissaire (chapitre 3).",
+        to: 'c4_debutOk'
+      }
+    },
+
+    c4_debutOk: { title: "Les mots du Hibou",
+      text: [
+        "Mme Benali relit la liste. <span class='speech'>« Un loup le 13 janvier, un cambrioleur le 20, un commissaire qui abandonne le 26. Toujours pour faire peur… et, depuis le cambrioleur, toujours la même chanson : protégez-vous, achetez une alarme. Maintenant, à toi de trouver qui se cache derrière ce G et ce S. Tu as jusqu'à 17 h. »</span>"
+      ],
+      clues: ['c4_qui'],
+      prompt: "",
+      choices: [ { label: "Commencer l'enquête", to: 'c4_hall' } ]
+    },
+
+    c4_hall: { title: "À la rédaction",
+      text: [
+        "Tu as le trousseau dans ta poche. La place du Marché, avec tous ses magasins, est juste en bas de la rédaction."
+      ],
+      prompt: "Que fais-tu ?",
+      choices: [
+        { label: "🏬 Chercher le hibou de la médaille sur la place du Marché", to: 'c4_place' },
+        { label: "📬 Regarder le papier déchiré trouvé dans la boite aux lettres", to: 'c4_depliant', requires: 'c4_logo' },
+        { label: "🦉 Comparer le dépliant et les messages du Hibou", to: 'c4_comparer', requires: 'c4_slogan' },
+        { label: "🚪 Entrer chez Grosjean Sécurité", to: 'c4_magasin', requires: 'c4_memes' },
+        { label: "📋 Lire le planning de l'équipe", to: 'c4_planning', requires: 'c4_ventes' },
+        { label: "🗣️ Parler à M. Grosjean", to: 'c4_patron', requires: 'c4_planning' },
+        { label: "17 h : je retourne voir Mme Benali", to: 'c4_soir', accuse: true, requires: 'c4_logo' }
+      ]
+    },
+
+    c4_place: { title: "La place du Marché",
+      text: [
+        "Sur la place du Marché, les magasins sont alignés les uns à côté des autres. Tu sors la médaille de ta poche : un hibou aux ailes déployées, entre un G et un S. Plusieurs enseignes ont un dessin… Attention, il y a peut-être plus d'un hibou sur cette place !"
+      ],
+      enigme: { kind: 'spot',
+        title: "🏬 Le bon hibou",
+        question: "Touche la vitrine du magasin dont le logo est exactement le même que le dessin de la médaille, puis valide.",
+        img: IMG + 'gazette_place.webp',
+        alt: "La place du Marché de Montrival : plusieurs magasins côte à côte, avec leurs enseignes",
+        zone: { x1: 0.75, y1: 0.39, x2: 0.99, y2: 0.79 },
+        hint: "Il y a deux hiboux sur la place. Compare-les avec la médaille : le hibou a-t-il les ailes déployées ? Est-il entre un G et un S ? L'autre hibou fait tout autre chose…",
+        success: "C'est lui ! L'enseigne de « Grosjean Sécurité » montre un hibou aux ailes déployées entre un G et un S. G. S., ce ne sont donc pas les initiales d'une personne : ce sont celles d'un magasin. Et ce magasin… vend des alarmes !",
+        to: 'c4_placeOk'
+      }
+    },
+
+    c4_placeOk: { title: "Grosjean Sécurité",
+      text: [
+        "Grosjean Sécurité : un magasin d'alarmes. Celui qui écrit « achetez vite une alarme » dans chacun de ses messages… et qui signe d'un hibou. Mais attention : un logo ne dit pas QUI a écrit les messages. En remontant à la rédaction, Mme Benali te tend un papier mouillé et déchiré, trouvé ce matin dans la boite aux lettres du journal."
+      ],
+      clues: ['c4_logo'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c4_hall' } ]
+    },
+
+    c4_depliant: { title: "Le papier déchiré",
+      text: [
+        "C'est un dépliant publicitaire, distribué dans toutes les boites aux lettres de Montrival. La pluie l'a abimé : le grand texte du milieu s'est déchiré en six morceaux. Sur le haut du dépliant, on voit encore le logo : un hibou aux ailes déployées entre un G et un S."
+      ],
+      enigme: { kind: 'order',
+        title: "🧩 Le dépliant en morceaux",
+        question: "Remets les six morceaux dans l'ordre pour reconstituer le texte du dépliant. Attention : il contient deux phrases !",
+        items: [
+          "comme un hibou,",
+          "la police ne peut rien faire.",
+          "Grosjean Sécurité veille sur vous",
+          "Les cambrioleurs sont partout,",
+          "jour et nuit !",
+          "Alors, protégez-vous :"
+        ],
+        answer: [3, 1, 5, 2, 0, 4],
+        incomplete: "Touche les <b>6</b> morceaux, dans l'ordre du texte, avant de valider.",
+        hint: "Deux morceaux commencent par une majuscule. L'un d'eux commence par « Alors » : il annonce une conséquence de ce qui a été dit juste avant. Laquelle des deux phrases vient donc en premier ? Ensuite, chaque morceau doit continuer le précédent. Relis tout à voix basse.",
+        success: "Bravo ! « Les cambrioleurs sont partout, la police ne peut rien faire. Alors, protégez-vous : Grosjean Sécurité veille sur vous comme un hibou, jour et nuit ! » Tiens… ça ne te rappelle rien ?",
+        to: 'c4_depliantOk'
+      }
+    },
+
+    c4_depliantOk: { title: "Un air connu",
+      text: [
+        "Tu recopies le texte dans ton carnet. Un magasin qui veille « comme un hibou »… Et ces phrases te rappellent quelque chose."
+      ],
+      clues: ['c4_slogan'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c4_hall' } ]
+    },
+
+    c4_comparer: { title: "Le dépliant et le Hibou",
+      text: [
+        "Tu poses le dépliant reconstitué à côté de ton carnet.",
+        C4_DEPLIANT
+      ],
+      enigme: { kind: 'qcm', multi: true,
+        title: "🦉 Les mêmes idées",
+        question: "Quelles idées du dépliant se retrouvaient aussi dans les messages du Hibou, aux chapitres précédents ? Coche toutes les bonnes réponses.",
+        options: [
+          "« Devis gratuit »",
+          "« Les cambrioleurs sont partout »",
+          "« Installation en 48 heures »",
+          "« La police ne peut rien faire »",
+          "« Protégez-vous »",
+          "« Jour et nuit »"
+        ],
+        answer: [1, 3, 4],
+        hint: "Rappelle-toi les messages du Hibou : la photo du cambrioleur (« Les cambrioleurs sont à Montrival et la police… »), la citation du commissaire (« Il n'y a plus rien à faire, les cambrioleurs… », « Même la police… ») et son conseil habituel aux habitants. Ton carnet peut t'aider.",
+        success: "Exact ! « Les cambrioleurs sont partout » (la citation coupée du commissaire), « la police ne fait rien » et « même la police abandonne » (chapitres 2 et 3), et « protégez-vous » dans ses courriels des chapitres 2 et 3. Le Hibou et le dépliant racontent la même histoire. Mais le Hibou a pu recopier un dépliant… Il faut des preuves plus solides.",
+        to: 'c4_comparerOk'
+      }
+    },
+
+    c4_comparerOk: { title: "La même chanson",
+      text: [
+        "Le Hibou et Grosjean Sécurité répètent les mêmes idées. Il est temps d'aller voir ce magasin de plus près."
+      ],
+      clues: ['c4_memes'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c4_hall' } ]
+    },
+
+    c4_magasin: { title: "Chez Grosjean Sécurité",
+      text: [
+        "Derrière le comptoir, une jeune femme t'accueille avec un grand sourire : c'est Gaëlle Simon, la secrétaire. <span class='speech'>« Le patron, M. Grosjean, est occupé au téléphone dans son bureau. Tu fais un exposé sur les alarmes ? Regarde notre tableau : quel mois de janvier ! »</span>",
+        barres("Alarmes vendues par Grosjean Sécurité, semaine par semaine, en janvier", [["4-10", 2], ["11-17", 9], ["18-24", 16], ["25-31", 24]], 24),
+        "Tu montres la médaille à Gaëlle. <span class='speech'>« Ah, notre porte-clés ! Le patron en offre un à chaque client, et nous en avons tous un : M. Grosjean, Serge l'installateur et moi. Moi, avec mes initiales, Gaëlle Simon, on me taquine : on dit que c'est mon porte-clés à moi ! »</span>"
+      ],
+      enigme: { kind: 'numbers',
+        title: "📈 Le tableau des ventes",
+        question: "Lis le graphique et calcule.",
+        fields: [
+          { label: "Combien d'alarmes Grosjean Sécurité a-t-il vendues en tout en janvier ?", answer: 51 },
+          { label: "La dernière semaine, il en a vendu combien de fois plus que la première ?", answer: 12 }
+        ],
+        hint: "Pour le total, additionne les quatre semaines : 2 + 9 + 16 + 24. Pour la deuxième question : combien de fois faut-il 2 pour faire 24 ?",
+        success: "Bien calculé : 51 alarmes, et 12 fois plus la dernière semaine que la première ! Et regarde les dates : le loup, le 13 janvier (2e semaine) ; la photo du cambrioleur, le 20 (3e semaine) ; le commissaire, le 26 (4e semaine). Chaque fois que le Hibou a fait peur, les ventes ont grimpé.",
+        to: 'c4_magasinOk'
+      }
+    },
+
+    c4_magasinOk: { title: "À qui profite la peur ?",
+      text: [
+        "La peur fait vendre des alarmes. Mais trois personnes ont le même porte-clés que le visiteur de la radio : Gilles Grosjean, Serge Gilson et Gaëlle Simon. Et des centaines de clients aussi ! Sur le mur, derrière Gaëlle, est punaisé le planning de l'équipe."
+      ],
+      clues: ['c4_ventes'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c4_hall' } ]
+    },
+
+    c4_planning: { title: "Le planning de l'équipe",
+      text: [
+        "Tu lis le planning du mardi 26 janvier, le jour où le visiteur est venu chercher l'enregistrement à la radio, à 13 h 45.",
+        "<div class='doc affiche'><h4>📋 Grosjean Sécurité — planning du mardi 26 janvier</h4>" +
+          "<table class='tab'><tr><th>Qui ?</th><th>Quand ?</th><th>Où ?</th></tr>" +
+          "<tr><td>Gaëlle Simon</td><td>9 h – 17 h</td><td>Au magasin (accueil et téléphone)</td></tr>" +
+          "<tr><td>Serge Gilson</td><td>13 h – 16 h</td><td>Installation d'une alarme chez Mme Lambert, place du Parc</td></tr>" +
+          "<tr><td>Gilles Grosjean</td><td>13 h – 15 h</td><td>« Rendez-vous extérieur » (aucun nom de client)</td></tr></table></div>",
+        "En sortant, tu croises Mme Lambert, son cabas à la main. <span class='speech'>« Serge ? Un garçon charmant ! Mardi, il a passé tout l'après-midi chez moi pour installer mon alarme. Il n'est même pas sorti pour fumer : il a mangé deux parts de ma tarte aux pommes ! »</span>"
+      ],
+      enigme: { kind: 'qcm',
+        title: "📋 Le visiteur de la radio",
+        question: "Relis aussi ce que Sophie, de la radio, t'avait dit du visiteur au chapitre 3. Qui a pu venir chercher l'enregistrement, mardi à 13 h 45 ?",
+        options: [
+          "Gaëlle Simon",
+          "Serge Gilson",
+          "Bruno, le technicien de la radio",
+          "Gilles Grosjean"
+        ],
+        answer: 3,
+        hint: "Pour chaque personne, cherche où elle était à 13 h 45. Pour Gaëlle, souviens-toi : Sophie a parlé d'« un monsieur », et Gaëlle était au magasin toute la journée. Pour Serge, Mme Lambert est un témoin. Bruno ? C'étaient ses clés à badge rouge, pas celles du visiteur…",
+        success: "Bien raisonné ! Gaëlle était au magasin, et Sophie avait parlé d'« un monsieur ». Serge était chez Mme Lambert, qui l'a vu tout l'après-midi. Bruno travaille à la radio, et ses clés sont celles au badge rouge. Seul Gilles Grosjean était absent de 13 h à 15 h, pour un « rendez-vous » sans nom de client.",
+        to: 'c4_planningOk'
+      }
+    },
+
+    c4_planningOk: { title: "Un rendez-vous sans nom",
+      text: [
+        "Gilles Grosjean n'a pas d'alibi pour mardi 13 h 45. Mais ne pas avoir d'alibi, ce n'est pas une preuve. Il est temps de lui parler. Justement, il sort de son bureau."
+      ],
+      clues: ['c4_planning'],
+      prompt: "",
+      choices: [ { label: "Retourner à ton bureau", to: 'c4_hall' } ]
+    },
+
+    c4_patron: { title: "M. Grosjean",
+      text: [
+        "Gilles Grosjean est un grand monsieur souriant, en costume gris. Il serre ta main un peu trop fort. Tu lui demandes ce qu'il pense du Hibou."
+      ],
+      enigme: { kind: 'phrase',
+        title: "🗣️ Il se trahit",
+        question: "Touche la phrase où M. Grosjean parle de quelque chose que seuls le journal… et le Hibou pouvaient connaitre. Puis valide.",
+        passage: [
+          "« Le Hibou ? Je n'en sais pas plus que toi : je lis ses messages comme tout le monde. »",
+          "« C'est vrai que mes ventes ont bien augmenté en janvier, mais je n'y suis pour rien ! »",
+          "« Ce porte-clés ? J'en offre à tous mes clients : il y en a des centaines à Montrival. »",
+          "« Moi, la photo floue de ce soi-disant loup, celle qu'il vous avait envoyée, je l'ai trouvée ridicule dès le premier coup d'œil. »",
+          "« Mardi après-midi ? J'avais un rendez-vous à l'extérieur, comme souvent. »"
+        ],
+        dialogue: true,
+        answer: [3],
+        pieges: { 0: "Il dit qu'il ne sait rien… mais c'est justement ce que dirait le Hibou ! Ce n'est pas une preuve. Cherche ce qu'il ne pouvait pas savoir.",
+                  1: "Il reconnait que ses ventes ont augmenté, c'est vrai. Mais tout le monde peut voir son tableau. Cherche ce qu'il ne pouvait pas savoir.",
+                  2: "C'est vrai : Gaëlle l'a dit aussi. Le porte-clés ne suffit pas. Cherche ce qu'il ne pouvait pas savoir.",
+                  4: "Il n'a pas d'alibi, mais ce n'est pas une preuve. Cherche ce qu'il ne pouvait pas savoir." },
+        hint: "Repense au chapitre 1. La photo du loup, qui l'a vue ? Le journal l'a-t-il publiée ? Dans le groupe des voisins, le Hibou avait-il mis une photo ? Et ton article, quelle photo montrait-il ?",
+        success: "Il s'est trahi ! La photo floue du loup, le Hibou l'avait envoyée seulement au journal, avec son premier courriel. Le journal ne l'a jamais publiée (ton article montrait Lucien et Nanouk), et dans le groupe des voisins, le Hibou n'avait mis aucune photo. Comment M. Grosjean pourrait-il la connaitre… s'il ne l'avait pas envoyée lui-même ?",
+        to: 'c4_patronOk'
+      }
+    },
+
+    c4_patronOk: { title: "Un silence",
+      text: [
+        "M. Grosjean devient tout rouge. <span class='speech'>« Je… euh… quelqu'un a dû me la montrer. »</span> Il regarde sa montre. <span class='speech'>« Excuse-moi, j'ai un rendez-vous. »</span> Tu as maintenant de quoi faire un article. Mais lequel ?"
+      ],
+      clues: ['c4_trahi'],
+      prompt: "",
+      choices: [ { label: "Retourner à la rédaction", to: 'c4_hall' } ]
+    },
+
+    c4_soir: { title: "17 h, à la rédaction",
+      text: [
+        "Mme Benali referme la porte de son bureau. <span class='speech'>« C'est le dernier article sur le Hibou. Il doit être parfait : si nous accusons la mauvaise personne, c'est grave. Quel titre proposes-tu ? »</span>"
+      ],
+      prompt: "Quel titre proposes-tu pour l'article de demain ?",
+      choices: [
+        { label: "« Le Hibou, c'est Gaëlle Simon, la secrétaire : ses initiales sont G. S. ! »", to: 'c4_finGaelle', accuse: true },
+        { label: "« Gilles Grosjean faisait peur aux habitants pour vendre ses alarmes »", to: 'c4_preuves', accuse: true },
+        { label: "« Serge Gilson, l'installateur d'alarmes, était le Hibou »", to: 'c4_finSerge', accuse: true },
+        { label: "« Le Hibou est l'un des nombreux clients du magasin Grosjean Sécurité »", to: 'c4_finClient', accuse: true },
+        { label: "Pas d'article : le Hibou ne fait plus parler de lui", to: 'c4_finRien', accuse: true },
+        { label: "Je n'ai pas fini : je retourne enquêter", to: 'c4_hall' }
+      ]
+    },
+
+    c4_preuves: { title: "Tes preuves",
+      text: [
+        "<span class='speech'>« Gilles Grosjean ? »</span> Mme Benali s'assied lentement. <span class='speech'>« C'est un homme connu à Montrival. Avant d'écrire son nom, je veux voir chaque preuve. »</span> Tu ouvres ton carnet."
+      ],
+      dynamic: g => listePreuves(g),
+      auto: g => { const n = nbPreuves(g); return n >= 6 ? 'c4_fin' : n >= 4 ? 'c4_moitie' : 'c4_sansPreuve'; },
+      autoLabel: "Voir la réaction de Mme Benali"
+    },
+
+    c4_fin: { title: "Le Hibou démasqué",
+      text: [
+        "Mme Benali relit tout, une preuve après l'autre. <span class='speech'>« Le logo, le dépliant, les ventes, le planning… et cette photo qu'il ne pouvait pas connaitre. Aucune preuve ne suffit toute seule, mais ensemble, elles disent la même chose. »</span> Elle décroche son téléphone et appelle le commissaire Leroy.",
+        "Le soir même, M. Grosjean avoue tout au commissariat : c'est lui qui écrivait les messages, de son ordinateur, pour faire peur aux habitants et vendre plus d'alarmes. Il avait choisi le nom de « Hibou »… comme le logo de son magasin.",
+        "Le lendemain, ton article fait la une du <i>Courrier de Montrival</i> :",
+        "<div class='doc affiche'><h4>📰 Le Hibou démasqué : il faisait peur pour vendre des alarmes</h4>Pendant trois semaines, un mystérieux « Hibou » a inquiété Montrival : un loup dans le parc, un cambriolage, un commissaire qui abandonnait… Tout était faux. Derrière ces messages se cachait Gilles Grosjean, le patron d'un magasin d'alarmes, dont les ventes ont été multipliées par douze. Une leçon pour tous : avant de partager une information, demandez-vous qui l'a écrite… et à qui elle profite.</div>",
+        "Mme Benali te tend une petite carte plastifiée, avec ta photo : <b>« Carte de presse — Reporter du Courrier de Montrival »</b>. <span class='speech'>« Tu l'as bien méritée. Vérifier, comparer, ne jamais accuser sans preuves : c'est ça, être journaliste. »</span>"
+      ],
+      ending: { type: 'win', title: "Bravo, reporter ! Tu as démasqué le Hibou en reliant tous les indices. La Gazette de Montrival est terminée… Tu as gagné ta carte de presse !" }
+    },
+
+    c4_moitie: { title: "Pas tout à fait",
+      text: [
+        "<span class='speech'>« Tu as peut-être raison »</span>, dit Mme Benali, <span class='speech'>« mais accuser quelqu'un dans le journal, c'est très grave. Il me faut plus de preuves : un seul indice ne suffit jamais. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'half', title: "Tu es sur la bonne piste, mais il te faut toutes les preuves. As-tu reconstitué le dépliant, comparé ses idées avec les messages du Hibou, lu le tableau des ventes et le planning, parlé à M. Grosjean ?" }
+    },
+
+    c4_sansPreuve: { title: "Sans preuve",
+      text: [
+        "<span class='speech'>« Sur quoi te bases-tu ? »</span> demande Mme Benali. <span class='speech'>« On n'accuse jamais quelqu'un sans preuves solides. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'lose', title: "Il te faut des preuves ! Commence par trouver à quoi correspond le hibou de la médaille." }
+    },
+
+    c4_finGaelle: { title: "Les mauvaises initiales",
+      text: [
+        "<span class='speech'>« G. S., comme Gaëlle Simon ? »</span> Mme Benali secoue la tête. <span class='speech'>« Elle-même te l'a dit : c'est le porte-clés de tout le magasin, et on la taquine à cause de ses initiales. Et rappelle-toi ce que Sophie a dit du visiteur de la radio… Mardi, Gaëlle était au magasin toute la journée. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'lose', title: "G. S., ce sont les initiales d'un magasin, pas d'une personne. Relis le planning et le témoignage de Sophie : qui a pu être à la radio à 13 h 45 ?" }
+    },
+
+    c4_finSerge: { title: "Le mauvais employé",
+      text: [
+        "<span class='speech'>« Serge Gilson ? »</span> Mme Benali fronce les sourcils. <span class='speech'>« Mardi après-midi, il était chez Mme Lambert, qui l'a vu tout le temps. Il ne pouvait pas être à la radio à 13 h 45. Si nous publions son nom, nous accusons un innocent ! »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'lose', title: "Serge a un alibi solide : Mme Lambert. Qui, dans l'équipe, n'a personne pour dire où il était mardi à 13 h 45 ?" }
+    },
+
+    c4_finClient: { title: "Des centaines de porte-clés",
+      text: [
+        "<span class='speech'>« Un client ? »</span> Mme Benali fait la moue. <span class='speech'>« C'est vrai que M. Grosjean offre ce porte-clés à tous ses clients. Mais qui a intérêt à faire peur pour vendre des alarmes ? Et qui connaissait une photo que personne d'autre n'a vue ? Ton titre ne dit pas qui est le Hibou. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'half', title: "Le porte-clés seul ne suffit pas, tu as raison. Mais d'autres preuves désignent une seule personne : à qui profite la peur ? Qui s'est trahi en parlant ?" }
+    },
+
+    c4_finRien: { title: "Le silence",
+      text: [
+        "<span class='speech'>« Rien ? »</span> Mme Benali secoue la tête. <span class='speech'>« Le Hibou se tait cette semaine, mais il recommencera. Les habitants ont le droit de savoir qui leur a fait peur, et pourquoi. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'half', title: "Le Hibou s'est tu, mais il peut revenir à tout moment. Découvre qui il est, pour pouvoir l'expliquer aux lecteurs !" }
+    }
+  });
+  [[2, "La photo du cambrioleur", "1-2"], [3, "Ce qu'il a vraiment dit", 2], [4, "Qui est le Hibou ?", 3]].forEach(([n, titre, niveau]) => {
+    if (!CHAPITRES.some(c => c.n === n)) CHAPITRES.push({ n, titre, niveau, pret: false, resume: '', first: null, preuves: [], endings: [] });
+  });
+
+  LCMLEnqueteSerie.lancer({ gameId: 'jeu_enquete_gazette', cle: 'lcml_enquete_gazette', emoji: '📰', titre: "La Gazette de Montrival",
+    sousTitre: "Une enquête de reporter en 4 chapitres, dont tu es le héros ou l'héroïne", regle: "Ici, tu es reporter : avant de publier, il faut <b>lire et vérifier</b> chaque information. Les indices se cachent dans les témoignages, les messages, les photos et les documents.", S, CLUES, OBJECTS, CHAPITRES });
+})();
+</script>
+<script src="lcml_copyright.js"></script>
+</body>
+</html>

@@ -10488,6 +10488,25 @@ async function syncFromFirebase(){
         localStorage.setItem('lq_locked_activities_' + currentClass, JSON.stringify(locked));
         if (currentClass === 'lejoly') localStorage.setItem('lq_locked_activities', JSON.stringify(locked));
       }
+      // v12 (04/12/2026) : l'enquête « La Gazette de Montrival » (4 chapitres) est masquée par défaut.
+      // L'enseignant l'ouvre depuis le plan de travail ou la liste des activités.
+      const GAZETTE_NEW_IDS = ['jeu_enquete_gazette'];
+      if (state.role === 'teacher' && !localStorage.getItem('lq_migrated_new_locked_v12_' + currentClass)) {
+        const currentArr = JSON.parse(localStorage.getItem('lq_locked_activities_' + currentClass) || JSON.stringify(locked));
+        const mergedArray = Array.from(new Set([...currentArr, ...GAZETTE_NEW_IDS]));
+        localStorage.setItem('lq_locked_activities_' + currentClass, JSON.stringify(mergedArray));
+        if (currentClass === 'lejoly') localStorage.setItem('lq_locked_activities', JSON.stringify(mergedArray));
+        await window.FB_saveLockedActivities(currentClass, mergedArray);
+        localStorage.setItem('lq_migrated_new_locked_v12_' + currentClass, 'true');
+        console.log(`🛡️ La Gazette de Montrival a été masquée par défaut pour ${currentClass}.`);
+      } else {
+        if (state.role !== 'teacher' && !localStorage.getItem('lq_student_synced_v12_' + currentClass)) {
+          GAZETTE_NEW_IDS.forEach(id => { if (!locked.includes(id)) locked.push(id); });
+          localStorage.setItem('lq_student_synced_v12_' + currentClass, 'true');
+        }
+        localStorage.setItem('lq_locked_activities_' + currentClass, JSON.stringify(locked));
+        if (currentClass === 'lejoly') localStorage.setItem('lq_locked_activities', JSON.stringify(locked));
+      }
     } else {
       // Pas encore dans Firebase → on pousse les valeurs locales
       const localLocked = getLockedActivities(currentClass);
@@ -11732,6 +11751,7 @@ const ACTIVITY_PARENTS = {
   // --- FRANCAIS ---
   'recits_express': 'francais-lecture',
   'jeu_enquete': 'francais-lecture',
+  'jeu_enquete_gazette': 'francais-lecture',
   'jeu_enquete_bibliotheque': 'francais-lecture',
   'jeu_enquete_beffroi': 'francais-lecture',
   'jeu_enquete_villa': 'francais-lecture',
@@ -22860,6 +22880,7 @@ function renderLectureNarrativeMenu(){
 }
 // ===== LECTURE : ENQUÊTES DONT TU ES LE HÉROS (pages à la racine du site) =====
 const LECTURE_ENQUETES = [
+    {id:'jeu_enquete_gazette', file:'enquete_gazette.html', label:"La Gazette de Montrival (4 chapitres, niveaux 1 à 3)", icon:'📰', desc:"Lecture — Jeune reporter, démasque le mystérieux Hibou et ses fausses nouvelles : 4 chapitres, chacun se débloque quand le précédent est résolu"},
     {id:'jeu_enquete_bibliotheque', file:'enquete_bibliotheque.html', label:"Le Mystère de la bibliothèque (4 chapitres, niveaux 1 à 3)", icon:'📚', desc:"Lecture — Une grande enquête en 4 chapitres : chaque chapitre se débloque quand le précédent est résolu"},
     {id:'jeu_enquete', file:'enquete_chouette.html', label:"La Chouette d'or a disparu ! (niveau 1)", icon:'🦉', desc:"Pour débuter : une courte enquête à l'école"},
     {id:'jeu_enquete_carnet', file:'enquete_carnet.html', label:'Le Carnet perdu (niveau 1)', icon:'📓', desc:"Géographie (6e) — Continents, zones, climats, population"},
@@ -35127,6 +35148,7 @@ const PLAN_CATALOGUE = [
     { id:'dial_marche', label:'Une affaire en or !', icon:'🏪', screen:'screen-dial-marche', fn:'renderDialMarche' },
   ]},
   { cat: '📖 Français', sub: '🕵️ Lecture — Enquêtes dont tu es le héros', items: [
+    { id:'jeu_enquete_gazette', label:"La Gazette de Montrival (4 chapitres, niveaux 1 à 3)", icon:'📰', screen:'screen-fiche-viewer', fn:"() => openEnquete('enquete_gazette.html', 'La Gazette de Montrival', 'screen-plan-travail-student')" },
     { id:'jeu_enquete_bibliotheque', label:"Le Mystère de la bibliothèque (4 chapitres, niveaux 1 à 3)", icon:'📚', screen:'screen-fiche-viewer', fn:"() => openEnquete('enquete_bibliotheque.html', 'Le Mystère de la bibliothèque', 'screen-plan-travail-student')" },
     { id:'jeu_enquete', label:"La Chouette d'or a disparu ! (niveau 1)", icon:'🦉', screen:'screen-fiche-viewer', fn:"() => openEnquete('enquete_chouette.html', 'La Chouette d\\'or a disparu !', 'screen-plan-travail-student')" },
     { id:'jeu_enquete_carnet', label:"Le Carnet perdu (niveau 1)", icon:'📓', screen:'screen-fiche-viewer', fn:"() => openEnquete('enquete_carnet.html', 'Le Carnet perdu', 'screen-plan-travail-student')" },
@@ -38175,7 +38197,7 @@ function updateHomePlanCard() {
 // Activités qui n'envoient jamais de score : « faites » dès qu'elles sont ouvertes depuis le plan
 // Enquêtes « dont tu es le héros » : pas de score, mais cochées seulement quand l'élève atteint la fin gagnante
 // (l'enquête appelle window.parent.ptEnqueteFinie(id)). Ouvertes sans être résolues → « Commencé ».
-const PLAN_END_SIGNAL_IDS = new Set(['jeu_enquete_bibliotheque', 'jeu_enquete', 'jeu_enquete_beffroi', 'jeu_enquete_villa', 'jeu_enquete_belgique', 'jeu_enquete_cross', 'jeu_enquete_lampe', 'jeu_enquete_colomb', 'jeu_enquete_carnet', 'jeu_enquete_paie', 'jeu_enquete_fantome', 'jeu_enquete_temps', 'jeu_enquete_etang', 'jeu_enquete_lune', 'jeu_enquete_empereur']);
+const PLAN_END_SIGNAL_IDS = new Set(['jeu_enquete_gazette', 'jeu_enquete_bibliotheque', 'jeu_enquete', 'jeu_enquete_beffroi', 'jeu_enquete_villa', 'jeu_enquete_belgique', 'jeu_enquete_cross', 'jeu_enquete_lampe', 'jeu_enquete_colomb', 'jeu_enquete_carnet', 'jeu_enquete_paie', 'jeu_enquete_fantome', 'jeu_enquete_temps', 'jeu_enquete_etang', 'jeu_enquete_lune', 'jeu_enquete_empereur']);
 const PLAN_NO_SCORE_IDS = new Set([
   'kim_histoire', 'fiche_frise', 'hist_grandes_periodes', 'hist_temps_modernes', 'hist_contemporaine',
   'fiche_respiratoire', 'fiche_digestif', 'fiche_circulatoire', 'fiche_lune', 'fiche_classification', 'fiche_cycle_eau',
