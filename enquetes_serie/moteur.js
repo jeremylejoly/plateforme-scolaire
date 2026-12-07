@@ -301,7 +301,7 @@
       e.fields.forEach((f, i) => { h += `<div class="answer-row"><label for="ans-${i}">${f.label}</label><input id="ans-${i}" ${inputAttrs}></div>`; });
     } else if (e.kind === 'heure') {
       const a2 = 'type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
-      h += `<div class="answer-row heure-row"><input id="ans-0" class="heure-input" ${a2} aria-label="Heures"><span class="heure-h">h</span><input id="ans-1" class="heure-input" ${a2} aria-label="Minutes"></div>`;
+      h += `<div class="answer-row heure-row">${e.avant ? `<span class="heure-txt">${e.avant}</span>` : ''}<input id="ans-0" class="heure-input" ${a2} aria-label="Heures"><span class="heure-h">h</span><input id="ans-1" class="heure-input" ${a2} aria-label="Minutes">${e.duree ? '<span class="heure-h">min</span>' : ''}${e.apres ? `<span class="heure-txt">${e.apres}</span>` : ''}</div>`;
     } else if (e.kind === 'mot') {
       h += `<div class="answer-row"><input id="ans-0" class="mot-input" type="text" maxlength="30" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Réponse"></div>`;
     } else if (e.kind === 'qcm') {
@@ -343,7 +343,7 @@
       const hh = ($('ans-0').value || '').replace(/\D/g, ''), mm = ($('ans-1').value || '').replace(/\D/g, '');
       if (!hh || !mm) { fb.innerHTML = `<div class="feedback info">Écris les heures <b>et</b> les minutes avant de valider.</div>`; return; }
       ok = parseInt(hh, 10) === e.answer.h && parseInt(mm, 10) === e.answer.m;
-      said = ` Tu as écrit ${parseInt(hh, 10)} h ${String(parseInt(mm, 10)).padStart(2, '0')}.`;
+      said = e.duree ? ` Tu as écrit ${parseInt(hh, 10)} h ${parseInt(mm, 10)} min.` : ` Tu as écrit ${parseInt(hh, 10)} h ${String(parseInt(mm, 10)).padStart(2, '0')}.`;
     } else if (e.kind === 'mot') {
       const v = norm($('ans-0').value);
       if (!v) { fb.innerHTML = `<div class="feedback info">Écris ta réponse avant de valider.</div>`; return; }

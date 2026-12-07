@@ -1,0 +1,1439 @@
+<!DOCTYPE html>
+<!-- © 2026 Jérémy Lejoly — LCML. Reproduction interdite sans autorisation. -->
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>La Classe verte : le secret des Sotês — Plateforme LCML</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+<link rel="stylesheet" href="enquetes_serie/style.css">
+<style>
+  .doc.regl { background: #fff; font-family: 'Inter', sans-serif; font-size: 1rem; line-height: 1.55; }
+  .doc.regl h4 { margin: 0 0 8px; font-family: 'Fredoka'; font-size: 1.15rem; }
+  .doc.regl ul { margin: 0; padding-left: 20px; }
+  .doc.regl li { margin-bottom: 5px; }
+  .doc.legende { background: #F6EBD3; font-family: 'Inter', sans-serif; font-size: 1.02rem; line-height: 1.7; border-style: double; border-width: 5px; }
+  .doc.legende h4 { margin: 0 0 6px; font-family: 'Fredoka'; text-align: center; }
+  .doc.billet { background: repeating-linear-gradient(#fff, #fff 27px, #B9D3F0 28px); font-family: 'Caveat', cursive; font-size: 1.7rem; line-height: 28px; color: #2340A8; max-width: 360px; margin-left: auto; margin-right: auto; transform: rotate(-2deg); padding: 10px 18px 14px; }
+  .doc .tab { border-collapse: collapse; margin: 4px auto; font-size: .98rem; }
+  .doc .tab th, .doc .tab td { border: 1.5px solid var(--border); padding: 4px 9px; text-align: center; }
+  .doc .tab th { background: #E8F5E9; }
+  .classify .cl-label { line-height: 1.4; }
+  .photo-doc { margin: 0 0 14px; cursor: zoom-in; }
+  .photo-doc img { display: block; width: 100%; height: auto; border-radius: 12px; border: 2px solid var(--border); }
+  #zoom .photo-doc { cursor: default; margin: 0; }
+  .doc.carte { background: #FFFDF5; padding: 0; overflow: hidden; }
+  .doc.carte .carte-tete { background: #EAF3E6; border-bottom: 2px solid var(--border); padding: 6px 12px; font-family: 'Inter', sans-serif; font-size: .95rem; }
+  .doc.carte .carte-texte { font-family: 'Caveat', cursive; font-size: 1.55rem; line-height: 1.25; padding: 10px 16px 12px; }
+</style>
+</head>
+<body>
+<script src="lcml_jeux_sync.js"></script>
+<script src="enquetes_serie/moteur.js"></script>
+<script>
+(function () {
+  'use strict';
+  const CLUES = {}, OBJECTS = {}, S = {}, CHAPITRES = [];
+  const IMG = 'assets/enquetes/';
+  const sansBalises = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().replace(/"/g, '&quot;');
+  // Document officiel (règlement, panneau, planning) : titre + liste
+  const reglement = (titre, lignes) => `<div class='doc regl'><h4>${titre}</h4><ul>` + lignes.map(l => `<li>${l}</li>`).join('') + `</ul></div>`;
+  // Texte de légende, sur papier ancien
+  const legende = (titre, html) => `<div class='doc legende'><h4>${titre}</h4>${html}</div>`;
+  // Billet écrit à la main sur une page de cahier
+  const billet = (html) => `<div class='doc billet'>${html}</div>`;
+  // Photo affichée dans le texte (touchable pour l'agrandir)
+  const photo = (fichier, alt) => `<div class='photo-doc zoomable'><img src='${IMG}${fichier}' alt="${alt}"></div>`;
+  // Carte postale : nom de l'élève, outil d'écriture, texte, couleur de l'encre
+  const carte = (nom, outil, html, encre) => `<div class='doc carte'><div class='carte-tete'>✉️ Carte de <b>${nom}</b> — écrite ${outil}</div><div class='carte-texte' style='color:${encre}'>${html}</div></div>`;
+  /* =====================================================================
+     LA CLASSE VERTE — CHAPITRE 1 — FERNAND A DISPARU ! (niveau 1)
+     Compétences : lire un règlement et en tirer une conséquence ; distinguer
+     ce que raconte une légende et ce qu'on constate ; calculer une heure ;
+     observer une image en détail (couleurs, traces) et relier deux documents.
+     ===================================================================== */
+  const C1_REGLEMENT = reglement("🏠 Auberge de jeunesse Hautes Fagnes — Bévercé : règlement des classes vertes", [
+    "Le petit-déjeuner est servi de 8 h à 9 h, le souper à 18 h 30.",
+    "Extinction des lumières dans les chambres : <b>21 h 30</b>.",
+    "La terrasse est ouverte de 7 h à 22 h 30. À <b>22 h 30</b>, le personnel ferme à clé la porte vitrée qui donne sur la terrasse.",
+    "Chaque chambre a sa couleur : chambre 1 = <b>rouge</b>, chambre 2 = <b>jaune</b>, chambre 3 = <b>verte</b>, chambre 4 = <b>bleue</b>.",
+    "Les chaussures de marche restent dans le hall d'entrée, sur l'étagère qui porte l'étiquette de la couleur de ta chambre.",
+    "Un vêtement sale ou abimé ? Dépose-le à la lingerie, au rez-de-chaussée.",
+    "Il est interdit d'entrer dans les grottes de la vallée de la Warche : ce sont des sites protégés, où dorment des chauves-souris."
+  ]);
+
+  const C1_LEGENDE = legende("📜 La légende des Sotês de Bévercé",
+    "Il y a très longtemps, au fond de la vallée de la Warche, dans une grotte creusée dans la roche rouge, vivaient les sotês : de petits hommes pas plus hauts qu'une botte, avec une longue barbe grise et un bonnet pointu. " +
+    "La nuit, pendant que les gens de Bévercé dormaient, ils réparaient en secret les outils cassés, les sabots fendus et les vêtements déchirés. " +
+    "Pour les remercier, les habitants déposaient chaque soir un morceau de pain et un bol de lait devant la grotte. " +
+    "Mais un jour, un fermier avare oublia de les remercier et se moqua d'eux. Pour se venger, les sotês emmêlèrent la crinière de ses chevaux et cachèrent tous ses outils. " +
+    "Depuis, à Bévercé, on dit que lorsqu'un objet disparait pendant la nuit et revient réparé, c'est qu'un sotê est passé par là.");
+
+  Object.assign(CLUES, {
+    c1_regle:   "Règlement : la porte de la terrasse est fermée à clé à 22 h 30. Couleurs des chambres : 1 rouge, 2 jaune, 3 verte, 4 bleue. Les vêtements abimés vont à la lingerie.",
+    c1_legende: "Dans la légende, les sotês réparent en secret ce qui est cassé ou déchiré. On dit qu'un objet qui disparait la nuit et revient réparé, c'est l'œuvre d'un sotê.",
+    c1_tri:     "Ce qu'on a constaté : Fernand a disparu de son étagère ; à sa place, des miettes de pain et un billet au crayon bleu sur une page de cahier. Le reste vient de la légende.",
+    c1_billet:  "Le billet contient deux fautes d'orthographe : « vol » au lieu de « vole » et « Mersi » au lieu de « Merci ».",
+    c1_heure:   "Lundi, la légende s'est terminée à 21 h 15. Ensuite, la classe a joué 10 minutes sur la terrasse, jusqu'à 21 h 25. Fernand était sur les genoux de Lucas pendant la légende ; personne ne se souvient de l'avoir vu après la partie.",
+    c1_bottes:  "Des traces de boue rouge vont de la porte de la terrasse jusqu'à une paire de bottes pleines de boue rouge, rangée sur l'étagère verte : celle de la chambre 3.",
+    c1_poils:   "Sur la terrasse, une petite touffe de poils bruns et un fil de laine bleue sont accrochés à un clou de la clôture : Fernand est passé par là."
+  });
+
+  CHAPITRES.push({
+    n: 1, titre: "Fernand a disparu !", niveau: 1, pret: true,
+    resume: "Le premier soir, on raconte la légende des sotês. Le lendemain matin, la mascotte de la classe a disparu…",
+    first: 'c1_debut',
+    preuves: ['c1_regle', 'c1_tri', 'c1_billet', 'c1_heure', 'c1_bottes', 'c1_poils'],
+    endings: [
+      { id: 'c1_fin',        label: "🌲 Une vraie piste" },
+      { id: 'c1_moitie',     label: "🤔 Pas tout à fait" },
+      { id: 'c1_sansPreuve', label: "😶 Sans preuve" },
+      { id: 'c1_finSotes',   label: "🧙 Les sotês ?" },
+      { id: 'c1_finLucas',   label: "👉 Accusé trop vite" },
+      { id: 'c1_finMare',    label: "💧 La mare" },
+      { id: 'c1_finHugo',    label: "🎭 La blague de l'animateur" }
+    ]
+  });
+
+  Object.assign(S, {
+    c1_debut: { title: "Arrivée à Bévercé",
+      text: [
+        "Lundi 10 mai, 10 h. Le car s'arrête devant l'auberge de jeunesse de Bévercé, au pied des Hautes Fagnes, à deux pas de Malmedy. Toute ta classe de 6e en descend en criant de joie : quatre jours de classe verte commencent !",
+        "M. Delcour, ton instituteur, porte sous le bras la mascotte de la classe : <b>Fernand</b>, un castor en peluche au poil brun, avec une écharpe bleue tricotée. Chaque soir, un élève différent a le droit de dormir avec lui.",
+        "Dans le hall, Hugo, l'animateur de l'auberge, vous accueille avec un grand sourire. Il distribue à chacun une feuille : <span class='speech'>« Voici le règlement. Lisez-le bien : il vous servira toute la semaine ! »</span>",
+        C1_REGLEMENT
+      ],
+      enigme: { kind: 'qcm',
+        title: "📋 Le règlement",
+        question: "Lundi soir, à 22 h 45, Malik veut aller chercher son ballon oublié sur la terrasse. D'après le règlement, que va-t-il se passer ?",
+        options: [
+          "Il peut y aller : la terrasse est ouverte jusqu'à 23 h.",
+          "Il peut y aller, à condition de ne pas faire de bruit et de prévenir Hugo.",
+          "Il ne pourra pas sortir : la porte de la terrasse est déjà fermée à clé.",
+          "Il ne pourra pas sortir : la terrasse n'est ouverte que le matin, à partir de 8 h."
+        ],
+        answer: 2,
+        hint: "Cherche dans le règlement la phrase qui parle de la terrasse. À quelle heure la porte est-elle fermée à clé ? Et 22 h 45, c'est avant ou après ?",
+        success: "Exact ! La porte de la terrasse est fermée à clé à 22 h 30. À 22 h 45, Malik trouvera porte close. (Et en plus, à 22 h 45, il devrait dormir depuis longtemps : extinction des lumières à 21 h 30 !)",
+        to: 'c1_debutOk'
+      }
+    },
+
+    c1_debutOk: { title: "Une journée bien remplie",
+      text: [
+        "Tu ranges le règlement dans ta poche. La journée passe à toute allure : installation dans les chambres, jeu de piste autour de l'auberge, visite de la mare… Ta chambre a la couleur jaune.",
+        "Le soir, après le souper, Hugo réunit toute la classe dans la grande salle, devant le feu de bois. <span class='speech'>« Ce soir, je vais vous raconter une histoire que tout le monde connait ici, à Bévercé… »</span>"
+      ],
+      clues: ['c1_regle'],
+      prompt: "",
+      choices: [ { label: "Écouter la légende", to: 'c1_veillee' } ]
+    },
+
+    c1_veillee: { title: "La légende du soir",
+      text: [
+        "Les flammes dansent. Hugo parle d'une voix grave. Fernand est assis sur les genoux de Lucas, le farceur de la classe, qui fait semblant d'avoir peur à chaque phrase.",
+        C1_LEGENDE
+      ],
+      enigme: { kind: 'phrase',
+        title: "📜 La fin de la légende",
+        question: "D'après la légende, à quoi reconnait-on, aujourd'hui encore, qu'un sotê est passé par là ? Touche la phrase qui le dit, puis valide.",
+        passage: [
+          "La nuit, pendant que les gens de Bévercé dormaient, ils réparaient en secret les outils cassés, les sabots fendus et les vêtements déchirés.",
+          "Pour les remercier, les habitants déposaient chaque soir un morceau de pain et un bol de lait devant la grotte.",
+          "Pour se venger, les sotês emmêlèrent la crinière de ses chevaux et cachèrent tous ses outils.",
+          "Depuis, à Bévercé, on dit que lorsqu'un objet disparait pendant la nuit et revient réparé, c'est qu'un sotê est passé par là."
+        ],
+        answer: [3],
+        pieges: { 0: "Cette phrase raconte ce que faisaient les sotês autrefois. La question demande comment on reconnait leur passage « aujourd'hui encore ».",
+                  1: "Cette phrase parle des remerciements des habitants, pas du signe qui montre qu'un sotê est passé.",
+                  2: "Cette phrase raconte la vengeance des sotês contre le fermier avare. Cherche le signe dont on parle encore aujourd'hui." },
+        hint: "Les mots « aujourd'hui encore » de la question correspondent à un mot de la légende qui parle du présent : « Depuis… ».",
+        success: "Bien lu : un objet qui disparait la nuit… et qui revient réparé. Retiens bien ce détail !",
+        to: 'c1_veilleeOk'
+      }
+    },
+
+    c1_veilleeOk: { title: "Une nuit agitée",
+      text: [
+        "La légende se termine. Toute la classe sort jouer une dernière partie de loup-garou sur la terrasse, puis M. Delcour vous envoie au lit. Dans ta chambre, tu entends encore Lucas imiter la voix des sotês à travers le mur…",
+        "Mardi, 7 h. Un cri te réveille. C'est Inès, la déléguée de classe, dans le couloir : <span class='speech'>« Fernand a disparu ! »</span>"
+      ],
+      clues: ['c1_legende'],
+      prompt: "",
+      choices: [ { label: "Courir voir", to: 'c1_matin' } ]
+    },
+
+    c1_matin: { title: "L'étagère vide",
+      text: [
+        "Dans la grande salle, toute la classe en pyjama entoure l'étagère où Fernand était posé chaque matin. À sa place, il y a quelques miettes de pain… et un petit billet, écrit au crayon bleu sur une page de cahier arrachée.",
+        billet("Un sotê ne vol pas, il emprunte.<br>Mersi pour le pain."),
+        "<span class='speech'>« Ce sont les sotês ! »</span> crie Zoé. <span class='speech'>« Comme dans la légende ! »</span> Certains rient, d'autres ne rient pas du tout. M. Delcour lève les mains : <span class='speech'>« On se calme. Petit-déjeuner à 8 h. D'ici là, je veux y voir clair. »</span>",
+        "Toi, tu sors ton carnet. Une légende, c'est une histoire. Une enquête, ce sont des faits."
+      ],
+      prompt: "",
+      choices: [ { label: "Commencer l'enquête", to: 'c1_hall' } ]
+    },
+
+    c1_hall: { title: "Mardi, avant le petit-déjeuner",
+      text: [
+        "Il te reste une heure avant le petit-déjeuner. L'auberge s'éveille doucement."
+      ],
+      prompt: "Que fais-tu ?",
+      choices: [
+        { label: "🗂️ Trier : ce que dit la légende, ce qu'on a vraiment constaté", to: 'c1_tri' },
+        { label: "✏️ Examiner le billet de près", to: 'c1_billet' },
+        { label: "🗣️ Interroger les témoins de la veille", to: 'c1_temoins' },
+        { label: "👣 Observer le hall d'entrée", to: 'c1_entree', requires: 'c1_billet' },
+        { label: "🌿 Inspecter la terrasse", to: 'c1_terrasse', requires: 'c1_heure' },
+        { label: "8 h : faire le point avec M. Delcour", to: 'c1_soir', accuse: true, requires: 'c1_tri' }
+      ]
+    },
+
+    c1_tri: { title: "Légende ou réalité ?",
+      text: [
+        "Tout le monde parle en même temps. Pour y voir clair, tu sépares ce que raconte la légende et ce que tu as vu de tes propres yeux ce matin.",
+        C1_LEGENDE
+      ],
+      enigme: { kind: 'classify',
+        title: "🗂️ Légende ou réalité ?",
+        question: "Pour chaque phrase, dis si elle vient de la légende ou si on l'a vraiment constaté ce matin.",
+        categories: ["La légende le raconte", "On l'a constaté ce matin"],
+        items: [
+          { label: "Les sotês vivent dans une grotte de la vallée de la Warche.", answer: 0 },
+          { label: "Les sotês sont remerciés avec du pain et du lait.", answer: 0 },
+          { label: "Fernand n'est plus sur son étagère.", answer: 1 },
+          { label: "Les sotês se vengent de ceux qui se moquent d'eux.", answer: 0 },
+          { label: "Il y a des miettes de pain à côté du billet.", answer: 1 },
+          { label: "Le billet est écrit au crayon bleu sur une page de cahier.", answer: 1 }
+        ],
+        hint: "Pour chaque phrase, demande-toi : est-ce que je l'ai vu ce matin, de mes yeux, dans la grande salle ? Ou est-ce que je l'ai seulement entendu dans l'histoire d'Hugo ?",
+        success: "Parfait ! Ce matin, tu as vu une étagère vide, des miettes et un billet au crayon bleu. Les grottes, le pain, le lait et la vengeance des sotês, ça vient de la légende. Un enquêteur ne mélange jamais les deux !",
+        to: 'c1_triOk'
+      }
+    },
+
+    c1_triOk: { title: "Des faits",
+      text: [
+        "Tu notes les faits dans ton carnet. Une chose te frappe : des miettes de pain et un billet sur une page de cahier… Les sotês de la légende n'avaient surement pas de cahiers d'école !"
+      ],
+      clues: ['c1_tri'],
+      prompt: "",
+      choices: [ { label: "Retourner dans la grande salle", to: 'c1_hall' } ]
+    },
+
+    c1_billet: { title: "Le billet",
+      text: [
+        "Tu prends le billet avec précaution et tu le lis lentement, mot par mot.",
+        billet("Un sotê ne vol pas, il emprunte.<br>Mersi pour le pain.")
+      ],
+      enigme: { kind: 'qcm', multi: true,
+        title: "✏️ Les fautes du billet",
+        question: "Le billet contient des fautes d'orthographe. Quels mots sont mal écrits ? Attention : « sotê » est bien écrit, c'est l'orthographe utilisée par Hugo.",
+        options: [
+          "sotê",
+          "vol",
+          "pas",
+          "emprunte",
+          "Mersi",
+          "pain"
+        ],
+        answer: [1, 4],
+        hint: "Lis chaque mot et demande-toi comment il s'écrit vraiment. « Il ne … pas » : il manque une lettre au verbe voler conjugué. Et le mot pour dire « thank you » en français ne s'écrit pas avec un s…",
+        success: "Bien vu : « vol » au lieu de « vole » (le verbe voler, au présent : il vole) et « Mersi » au lieu de « Merci ». Un sotê qui fait des fautes d'orthographe d'élève… Garde ce billet précieusement : il pourrait trahir son auteur.",
+        to: 'c1_billetOk'
+      }
+    },
+
+    c1_billetOk: { title: "Un drôle de sotê",
+      text: [
+        "Tu glisses le billet dans ton carnet. En le rangeant, tu remarques par terre, dans la grande salle, de petites taches de boue rouge qui semblent aller vers le hall d'entrée…"
+      ],
+      clues: ['c1_billet'],
+      prompt: "",
+      choices: [ { label: "Retourner dans la grande salle", to: 'c1_hall' } ]
+    },
+
+    c1_temoins: { title: "Les témoins de la veille",
+      text: [
+        "Tu interroges ceux qui étaient là hier soir.",
+        "<b>Hugo, l'animateur :</b> <span class='speech'>« J'ai commencé la légende à 20 h 30 pile. Je la raconte toujours de la même façon : elle dure trois quarts d'heure. »</span>",
+        "<b>Zoé :</b> <span class='speech'>« Pendant toute la légende, Fernand était sur les genoux de Lucas. Il lui faisait faire des grimaces ! »</span>",
+        "<b>Inès :</b> <span class='speech'>« Après la légende, on a joué au loup-garou sur la terrasse pendant dix minutes. Puis M. Delcour nous a envoyés au lit. »</span>",
+        "<b>Noah :</b> <span class='speech'>« Fernand ? Sur la terrasse, je ne l'ai pas vu. Il faisait presque noir… »</span>"
+      ],
+      enigme: { kind: 'heure',
+        title: "⏰ La fin de la légende",
+        question: "À quelle heure la légende s'est-elle terminée ?",
+        answer: { h: 21, m: 15 },
+        hint: "La légende a commencé à 20 h 30 et elle dure trois quarts d'heure. Trois quarts d'heure, c'est combien de minutes ? Ajoute-les à 20 h 30.",
+        success: "21 h 15 ! Trois quarts d'heure, c'est 45 minutes : 20 h 30 + 45 minutes = 21 h 15. Ensuite, dix minutes de jeu sur la terrasse : jusqu'à 21 h 25. Fernand était encore là pendant la légende… mais après la partie sur la terrasse, plus personne ne l'a vu.",
+        to: 'c1_temoinsOk'
+      }
+    },
+
+    c1_temoinsOk: { title: "Un moment clé",
+      text: [
+        "Tu notes l'heure. Fernand a peut-être été oublié sur la terrasse, pendant la partie de loup-garou. Et Lucas ? Tu voudrais lui poser la question, mais il est encore enfermé dans la salle de bains…"
+      ],
+      clues: ['c1_heure'],
+      prompt: "",
+      choices: [ { label: "Retourner dans la grande salle", to: 'c1_hall' } ]
+    },
+
+    c1_entree: { title: "Le hall d'entrée",
+      text: [
+        "Tu suis les taches de boue rouge jusqu'au hall d'entrée. C'est là que tout le monde a rangé ses chaussures de marche hier soir, sur les étagères. Observe bien : les traces mènent quelque part."
+      ],
+      enigme: { kind: 'spot',
+        title: "👣 Les traces de boue",
+        question: "Observe tout le hall. Touche les chaussures qui ont laissé les traces de boue, puis valide.",
+        img: IMG + 'classeverte_hall.webp',
+        alt: "Le hall d'entrée de l'auberge : une porte vitrée, des étagères à chaussures avec des étiquettes de couleur, des traces de pas sur le sol",
+        zone: { x1: 0.77, y1: 0.31, x2: 0.87, y2: 0.46 },
+        hint: "Regarde d'abord la couleur de la boue sur le plancher et suis le chemin des traces : d'où partent-elles, où s'arrêtent-elles ? Puis examine les chaussures une à une, étagère par étagère : une seule paire porte de la boue de la même couleur.",
+        success: "Ce sont elles ! Les traces de boue rouge partent de la porte vitrée de la terrasse et s'arrêtent devant une paire de bottes couvertes de la même boue rouge. Elles sont rangées sur l'étagère à l'étiquette verte. Aucune autre chaussure du hall n'a de boue rouge. Et ces bottes ne sont pas des bottes de sotê : ce sont des bottes d'enfant !",
+        to: 'c1_entreeOk'
+      }
+    },
+
+    c1_entreeOk: { title: "L'étiquette verte",
+      text: [
+        "Étiquette verte… Tu ressors le règlement de ta poche : vert, c'est la couleur de la chambre 3. Quelqu'un de la chambre 3 est donc rentré de la terrasse avec les pieds pleins de boue rouge, et il a traversé la grande salle jusqu'à l'étagère de Fernand. Mais quand ?"
+      ],
+      clues: ['c1_bottes'],
+      prompt: "",
+      choices: [ { label: "Retourner dans la grande salle", to: 'c1_hall' } ]
+    },
+
+    c1_terrasse: { title: "La terrasse",
+      text: [
+        "Il est 7 h 30 : la porte vitrée vient d'être ouverte. Tu sors sur la terrasse, là où la classe a joué au loup-garou hier soir. Le sol est encore humide de rosée et, près de la mare, le petit chemin est fait de terre rouge.",
+        "Rappelle-toi : Fernand est un castor en peluche au poil brun, avec une écharpe bleue tricotée."
+      ],
+      enigme: { kind: 'spot',
+        title: "🌿 Un indice sur la terrasse",
+        question: "Observe la terrasse dans ses moindres détails. Touche l'indice qui prouve que Fernand est passé par ici, puis valide.",
+        img: IMG + 'classeverte_terrasse.webp',
+        alt: "La terrasse de l'auberge au petit matin : tables de pique-nique, bancs, clôture en bois, mare, chemin de terre rouge",
+        zone: { x1: 0.90, y1: 0.42, x2: 0.97, y2: 0.57 },
+        hint: "Plusieurs objets bruns trainent sur la terrasse. Mais Fernand a quelque chose de bleu… Cherche un endroit où on pourrait s'accrocher et se déchirer.",
+        success: "Le voilà ! Sur un clou de la clôture, une petite touffe de poils bruns… et un fil de laine bleue, comme l'écharpe de Fernand. Le gant brun sur le banc et la pomme de pin ne prouvaient rien. Fernand est passé par ici, et il s'est accroché à ce clou. Il est peut-être même déchiré…",
+        to: 'c1_terrasseOk'
+      }
+    },
+
+    c1_terrasseOk: { title: "Accroché au clou",
+      text: [
+        "Tu prends une photo de la touffe de poils. Fernand a été oublié dehors, il s'est accroché à la clôture… Mais où est-il maintenant ? Le chemin de terre rouge, près de la mare, te rappelle quelque chose."
+      ],
+      clues: ['c1_poils'],
+      prompt: "",
+      choices: [ { label: "Retourner dans la grande salle", to: 'c1_hall' } ]
+    },
+
+    c1_soir: { title: "8 h, au petit-déjeuner",
+      text: [
+        "M. Delcour s'assied à côté de toi, une tasse de café à la main. <span class='speech'>« Alors, détective ? Avant que toute la classe ne parte en randonnée, j'aimerais savoir ce que tu as découvert. Qu'est-ce que je note dans le journal de la classe verte ? »</span>"
+      ],
+      prompt: "Que proposes-tu d'écrire dans le journal de la classe verte ?",
+      choices: [
+        { label: "« Les sotês ont emprunté Fernand pendant la nuit, exactement comme dans la légende d'Hugo. »", to: 'c1_finSotes', accuse: true },
+        { label: "« Lucas, qui tenait Fernand pendant la légende, l'a volé et caché dans sa chambre. »", to: 'c1_finLucas', accuse: true },
+        { label: "« Fernand a été oublié sur la terrasse ; le billet a été déposé par un élève de la chambre 3. »", to: 'c1_preuves', accuse: true },
+        { label: "« Fernand est tombé dans la mare pendant la partie de loup-garou. »", to: 'c1_finMare', accuse: true },
+        { label: "« C'est Hugo qui a caché Fernand pour rendre sa légende plus vraie. »", to: 'c1_finHugo', accuse: true },
+        { label: "Je n'ai pas fini : je retourne enquêter", to: 'c1_hall' }
+      ]
+    },
+
+    c1_preuves: { title: "Tes preuves",
+      text: [
+        "<span class='speech'>« Un élève de la chambre 3 ? »</span> M. Delcour hausse les sourcils. <span class='speech'>« C'est sérieux, ça. Montre-moi. »</span> Tu ouvres ton carnet."
+      ],
+      dynamic: g => listePreuves(g),
+      auto: g => { const n = nbPreuves(g); return n >= 5 ? 'c1_fin' : n >= 3 ? 'c1_moitie' : 'c1_sansPreuve'; },
+      autoLabel: "Voir la réaction de M. Delcour"
+    },
+
+    c1_fin: { title: "Une vraie piste",
+      text: [
+        "M. Delcour lit tout attentivement, puis sourit. <span class='speech'>« Très fort. Les sotês ne laissent pas de boue rouge, ils n'écrivent pas sur des pages de cahier… et ils ne font pas de fautes d'orthographe ! »</span>",
+        "Il baisse la voix : <span class='speech'>« La chambre 3, ce sont Lucas, Noah, Malik et Théo. Je ne veux accuser personne sans preuve. Continue ton enquête pendant la randonnée, mais discrètement. »</span>",
+        "À 9 h, toute la classe enfile ses chaussures de marche dans le hall. Hugo annonce le programme : <span class='speech'>« Aujourd'hui, nous descendons dans la vallée de la Warche… jusqu'au Trou des Sotês ! »</span> Lucas éclate de rire un peu trop fort.",
+        "En passant devant une porte du rez-de-chaussée, tu remarques une petite pancarte : « Lingerie — Mme Hanne ». La porte est fermée à clé."
+      ],
+      ending: { type: 'win', title: "Bravo, détective ! Tu as séparé la légende des faits. Fernand n'a pas été emprunté par un sotê… mais où est-il ? La suite au chapitre 2 !" }
+    },
+
+    c1_moitie: { title: "Pas tout à fait",
+      text: [
+        "<span class='speech'>« C'est une idée intéressante »</span>, dit M. Delcour, <span class='speech'>« mais avant de parler d'un élève, il me faut plus de preuves. »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'half', title: "Tu es sur la bonne piste, mais il te faut plus de preuves. As-tu relu le règlement, examiné le billet, interrogé les témoins, suivi les traces dans le hall et inspecté la terrasse ?" }
+    },
+
+    c1_sansPreuve: { title: "Sans preuve",
+      text: [
+        "<span class='speech'>« Sur quoi te bases-tu ? »</span> demande M. Delcour. <span class='speech'>« Un détective ne dit rien sans preuves. »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'lose', title: "Il te faut des preuves ! Commence par séparer la légende des faits, puis observe bien l'auberge." }
+    },
+
+    c1_finSotes: { title: "Les sotês ?",
+      text: [
+        "M. Delcour sourit. <span class='speech'>« Les sotês, c'est une belle légende… Mais une légende n'est pas une preuve. Qu'as-tu vu, toi, de tes propres yeux, ce matin ? »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'lose', title: "Tu as pris la légende pour la réalité ! Sépare ce que raconte l'histoire d'Hugo et ce que tu as vraiment constaté." }
+    },
+
+    c1_finLucas: { title: "Accusé trop vite",
+      text: [
+        "<span class='speech'>« Lucas ? »</span> M. Delcour fronce les sourcils. <span class='speech'>« C'est vrai qu'il tenait Fernand pendant la légende. Mais tenir une peluche, ce n'est pas la voler. As-tu une preuve que c'est lui ? On n'accuse jamais quelqu'un sans preuve. »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'lose', title: "Avoir tenu Fernand ne prouve rien. Qu'est-il arrivé à Fernand après la légende ? Et qui a déposé le billet ?" }
+    },
+
+    c1_finMare: { title: "La mare",
+      text: [
+        "<span class='speech'>« Dans la mare ? »</span> M. Delcour regarde par la fenêtre. <span class='speech'>« As-tu vu quelque chose qui le prouve ? Et la mare n'explique pas qui a écrit le billet. »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'lose', title: "Rien ne prouve que Fernand est tombé dans la mare. Et ton titre oublie le billet ! Observe bien la terrasse et le hall." }
+    },
+
+    c1_finHugo: { title: "La blague de l'animateur",
+      text: [
+        "<span class='speech'>« Hugo ? »</span> M. Delcour rit. <span class='speech'>« Il a l'air aussi surpris que nous. Et je doute qu'il écrive « Mersi » avec un s… Regarde plutôt les traces. »</span>"
+      ],
+      ending: { backTo: 'c1_hall', type: 'lose', title: "Rien ne désigne Hugo. Le billet et les traces de boue mènent ailleurs : suis-les !" }
+    }
+  });
+  /* =====================================================================
+     LA CLASSE VERTE — CHAPITRE 2 — LA VALLÉE DE LA WARCHE (niveau 1-2)
+     Compétences : lire un tableau (groupes de marche) en s'aidant de ses
+     souvenirs ; lire un panneau ; observer une image pleine de leurres ;
+     remettre un texte en ordre ; calculer un horaire en plusieurs étapes ;
+     raisonner avec une carte, des heures et des témoignages.
+     ===================================================================== */
+  const C2_GROUPES = "<div class='doc regl'><h4>🥾 Randonnée du mardi — groupes de marche</h4>" +
+    "<table class='tab'><tr><th>Groupe</th><th>Élèves</th><th>Place dans la file</th></tr>" +
+    "<tr><td>1</td><td>Inès, Zoé, Malik, Yanis</td><td>Devant, avec Hugo</td></tr>" +
+    "<tr><td>2</td><td>Toi, Emma, Sacha, Théo</td><td>Derrière le groupe 1</td></tr>" +
+    "<tr><td>3</td><td>Lina, Chloé, Adam, Léa</td><td>Derrière le groupe 2</td></tr>" +
+    "<tr><td>4</td><td>Lucas, Noah, Mathis, Jade</td><td>Tout derrière, avec M. Delcour</td></tr></table>" +
+    "<p style='margin:8px 0 0'><b>Règle d'or :</b> on ne quitte jamais son groupe sans prévenir l'adulte qui l'accompagne.</p></div>";
+
+  const C2_CARTE = "<div class='doc regl'><h4>🗺️ Sentier de la vallée de la Warche</h4>" +
+    "<table class='tab'><tr><th>De…</th><th>à…</th><th>Distance</th></tr>" +
+    "<tr><td>Auberge de jeunesse</td><td>Pont de Bévercé (sur la Warche)</td><td>1 km</td></tr>" +
+    "<tr><td>Pont de Bévercé</td><td>Rochers rouges</td><td>1 km</td></tr>" +
+    "<tr><td>Rochers rouges</td><td>Trou des Sotês</td><td>500 m</td></tr></table></div>";
+
+  Object.assign(CLUES, {
+    c2_groupes:   "Groupes de marche : les élèves de la chambre 3 sont Malik (groupe 1, devant), Théo (groupe 2), Lucas et Noah (groupe 4, tout derrière, avec M. Delcour).",
+    c2_poudingue: "Le poudingue de Malmedy est une roche rouge : c'est lui qui donne sa couleur rouge à la terre des chemins de la région.",
+    c2_hugo:      "En arrivant au Trou des Sotês avec le groupe 1, Hugo a regardé la grille : il n'y avait rien. Pendant la lecture du panneau, toute la classe tournait le dos à la grille. Juste après, Malik a vu un papier dans la grille.",
+    c2_billet:    "Un 2e billet était glissé dans la grille du Trou des Sotês : une page de cahier à lignes bleues, écrite au crayon bleu, comme le premier.",
+    c2_texte:     "2e billet : « Fernand passe la semaine chez nous, les sotês. Pour le revoir, déposez trois tartines devant notre grotte avant minuit ! »",
+    c2_heure:     "Le groupe d'Hugo est arrivé à la grotte à 10 h 40 (grille vide), le groupe 4 à 10 h 45. La lecture du panneau a duré de 10 h 45 à 10 h 55 ; à 10 h 55, le papier était dans la grille.",
+    c2_places:    "Pendant la lecture du panneau, Lucas et Noah se tenaient au dernier rang, tout contre la grille, dans le dos de toute la classe. Mathis, juste devant eux, a entendu un bruit de papier."
+  });
+
+  CHAPITRES.push({
+    n: 2, titre: "La vallée de la Warche", niveau: "1-2", pret: true,
+    resume: "Randonnée jusqu'au Trou des Sotês. Un nouveau billet attend la classe devant la grotte…",
+    first: 'c2_debut',
+    preuves: ['c2_groupes', 'c2_hugo', 'c2_billet', 'c2_texte', 'c2_heure', 'c2_places'],
+    endings: [
+      { id: 'c2_fin',        label: "🥾 Deux suspects" },
+      { id: 'c2_moitie',     label: "🤔 Pas tout à fait" },
+      { id: 'c2_sansPreuve', label: "😶 Sans preuve" },
+      { id: 'c2_finSotes',   label: "🧙 Le message des sotês" },
+      { id: 'c2_finHugo',    label: "🔦 La vérification d'Hugo" },
+      { id: 'c2_finGroupe1', label: "🏃 Le groupe de tête" },
+      { id: 'c2_finLucas',   label: "👉 Un seul suspect ?" }
+    ]
+  });
+
+  Object.assign(S, {
+    c2_debut: { title: "Départ en randonnée",
+      text: [
+        "Mardi 11 mai, 9 h 15. Au petit-déjeuner, Inès te glisse à l'oreille : <span class='speech'>« Ce matin, à 6 h 30, en allant aux toilettes, j'ai vu de la lumière sous la porte de la lingerie… et j'ai entendu une machine à coudre. Bizarre, non ? »</span> Tu le notes, sans savoir encore si c'est important.",
+        "Dans le hall, Hugo affiche la feuille des groupes de marche pour la randonnée. M. Delcour te fait un clin d'œil : il sait que tu surveilles la chambre 3.",
+        C2_GROUPES
+      ],
+      enigme: { kind: 'qcm', multi: true,
+        title: "🥾 Les groupes de marche",
+        question: "Souviens-toi de la fin du chapitre 1 : qui dort dans la chambre 3 ? Parmi eux, lesquels marchent tout derrière, avec M. Delcour ?",
+        options: [
+          "Malik",
+          "Lucas",
+          "Mathis",
+          "Théo",
+          "Noah",
+          "Jade"
+        ],
+        answer: [1, 4],
+        hint: "Deux étapes. D'abord, la chambre 3 : M. Delcour l'a dit à la fin du chapitre 1 (ton carnet s'en souvient). Ensuite, cherche dans le tableau le groupe qui marche « tout derrière ». Attention : certains élèves de ce groupe ne dorment pas dans la chambre 3 !",
+        success: "Exact ! La chambre 3, ce sont Lucas, Noah, Malik et Théo. Malik marche devant (groupe 1) et Théo dans ton groupe (groupe 2). Lucas et Noah, eux, marchent tout derrière, dans le groupe 4, avec M. Delcour. Mathis et Jade sont aussi dans le groupe 4, mais ils ne dorment pas dans la chambre 3.",
+        to: 'c2_debutOk'
+      }
+    },
+
+    c2_debutOk: { title: "En route !",
+      text: [
+        "À 9 h 30 pile, la file d'élèves quitte l'auberge et descend vers la vallée. Le sentier serpente entre les sapins. Tu marches avec le groupe 2, juste derrière le groupe d'Hugo."
+      ],
+      clues: ['c2_groupes'],
+      prompt: "",
+      choices: [ { label: "Continuer jusqu'au pont", to: 'c2_pont' } ]
+    },
+
+    c2_pont: { title: "Le pont de Bévercé",
+      text: [
+        "Au pont de Bévercé, Hugo arrête la classe pour une pause de vingt minutes. Sous vos pieds, la Warche gronde entre les rochers. Au bord du chemin, un panneau explique le paysage.",
+        "<div class='doc regl'><h4>🪨 La roche rouge de Malmedy</h4>" +
+          "<span class='ph-doc'>Autour de Malmedy, les rochers ne ressemblent pas à ceux du reste de l'Ardenne. Ils sont faits de poudingue : des galets de toutes tailles collés ensemble par une sorte de ciment naturel. Ce ciment contient beaucoup de fer, qui lui donne une couleur rouge. En s'abimant sous la pluie et le gel, le poudingue se transforme en terre : c'est pour cela que les chemins de la région sont si souvent rouges. Dans cette roche, l'eau a creusé des grottes, comme le Trou des Sotês.</span></div>"
+      ],
+      enigme: { kind: 'phrase',
+        title: "🪨 La terre rouge",
+        question: "Hier, les bottes de la chambre 3 étaient couvertes de boue rouge. Touche la phrase du panneau qui explique pourquoi la terre des chemins est rouge, puis valide.",
+        passage: [
+          "Ils sont faits de poudingue : des galets de toutes tailles collés ensemble par une sorte de ciment naturel.",
+          "Ce ciment contient beaucoup de fer, qui lui donne une couleur rouge.",
+          "En s'abimant sous la pluie et le gel, le poudingue se transforme en terre : c'est pour cela que les chemins de la région sont si souvent rouges.",
+          "Dans cette roche, l'eau a creusé des grottes, comme le Trou des Sotês."
+        ],
+        answer: [2],
+        pieges: { 0: "Cette phrase explique de quoi est fait le poudingue, mais elle ne parle pas encore des chemins.",
+                  1: "Cette phrase explique pourquoi la ROCHE est rouge. La question demande pourquoi la TERRE des chemins est rouge : lis la phrase suivante.",
+                  3: "Cette phrase parle des grottes, pas de la couleur des chemins." },
+        hint: "Deux phrases parlent de rouge. L'une parle de la roche, l'autre des chemins. La question parle des chemins.",
+        success: "Bien lu ! Le poudingue rouge, en s'abimant, devient de la terre rouge. La boue rouge des bottes vient donc d'un chemin de terre… comme le petit chemin près de la mare de l'auberge.",
+        to: 'c2_pontOk'
+      }
+    },
+
+    c2_pontOk: { title: "Vers la grotte",
+      text: [
+        "La pause est finie. La classe repart vers les Rochers rouges, puis vers le Trou des Sotês. Hugo, en tête, distribue à chaque groupe une copie de la carte du sentier."
+      ],
+      clues: ['c2_poudingue'],
+      prompt: "",
+      choices: [ { label: "Arriver au Trou des Sotês", to: 'c2_grotte' } ]
+    },
+
+    c2_grotte: { title: "Le Trou des Sotês",
+      text: [
+        "Le voilà : une ouverture sombre dans une falaise de roche rouge, fermée par une grille de fer. Hugo, arrivé le premier avec le groupe 1, s'approche de la grille, y jette un œil et se retourne : <span class='speech'>« Rien à signaler : les chauves-souris sont tranquilles. On attend que tout le monde soit là. »</span>",
+        "Quand le groupe 4 de M. Delcour arrive à son tour, Hugo se place devant le panneau, face à la classe, pour le lire à voix haute. Les élèves se serrent en demi-cercle devant lui, groupe par groupe… le dos tourné à la grille.",
+        reglement("🦇 Grotte des Nains — Trou des Sotês : site protégé", [
+          "Cette grotte est un abri important pour les chauves-souris de la région.",
+          "D'octobre à avril, elles y passent l'hiver endormies (on dit qu'elles hibernent).",
+          "De mai à septembre, des mamans chauves-souris viennent y mettre au monde et y nourrir leurs petits.",
+          "C'est pourquoi l'entrée est interdite toute l'année.",
+          "Près de la grille, ne criez pas, n'éclairez pas l'intérieur avec une lampe et ne jetez rien."
+        ])
+      ],
+      enigme: { kind: 'qcm', multi: true,
+        title: "🦇 Le panneau",
+        question: "Nous sommes en mai. D'après le panneau, quelles phrases sont vraies ? Coche toutes les bonnes réponses.",
+        options: [
+          "En ce moment, des bébés chauves-souris sont peut-être en train de naitre dans la grotte.",
+          "En ce moment, la grotte est vide : les chauves-souris sont parties pour l'été.",
+          "Il faut parler doucement près de la grille.",
+          "L'entrée est interdite en toutes saisons.",
+          "On peut entrer dans la grotte en été, puisque les chauves-souris ne dorment plus.",
+          "On peut éclairer l'intérieur avec une lampe, à condition de ne pas entrer."
+        ],
+        answer: [0, 2, 3],
+        hint: "Repère d'abord dans le panneau ce qui se passe « de mai à septembre ». Puis relis les deux dernières lignes, mot par mot : « toute l'année », « ne criez pas », « n'éclairez pas ».",
+        success: "Parfait ! En mai, les mamans chauves-souris peuvent être en train d'avoir leurs petits : la grotte n'est pas vide. L'entrée est interdite toute l'année, on parle doucement et on n'éclaire jamais l'intérieur.",
+        to: 'c2_grotteOk'
+      }
+    },
+
+    c2_grotteOk: { title: "Un papier dans la grille",
+      text: [
+        "Hugo termine sa lecture. Malik, en se retournant, pointe la grille du doigt : <span class='speech'>« Regardez, il y a un papier ! »</span> Hugo fronce les sourcils : <span class='speech'>« Il n'y était pas quand je suis arrivé ! »</span> Toute la classe chuchote. Les sotês ?"
+      ],
+      clues: ['c2_hugo'],
+      prompt: "",
+      choices: [ { label: "Observer la grille", to: 'c2_grille' } ]
+    },
+
+    c2_grille: { title: "La grille",
+      text: [
+        "Tu t'approches à ton tour, sans dépasser le panneau. Autour de la grille, il y a de la mousse, des fougères, des cailloux… et plusieurs choses blanches. Lequel de ces papiers peut venir de la même personne que le billet de ce matin ?",
+        "Rappelle-toi : le premier billet était écrit sur une page de cahier."
+      ],
+      enigme: { kind: 'spot',
+        title: "🔍 Le bon papier",
+        question: "Observe toute l'image. Touche le papier qui ressemble au premier billet, puis valide.",
+        img: IMG + 'classeverte_grotte.webp',
+        alt: "L'entrée du Trou des Sotês dans une falaise de roche rouge, fermée par une grille, avec de la mousse, des fougères et plusieurs papiers",
+        zone: { x1: 0.41, y1: 0.40, x2: 0.51, y2: 0.54 },
+        hint: "Il y a plusieurs papiers blancs. Un papier de bonbon ou un mouchoir ne ressemblent pas à un billet. Cherche une page de cahier : elle a des lignes bleues.",
+        success: "C'est lui ! Une page de cahier à lignes bleues, pliée en quatre et glissée entre deux barreaux de la grille. L'emballage de bonbon et le mouchoir par terre n'ont rien à voir. Hugo la retire délicatement… mais elle était mouillée par la rosée : elle se déchire en six morceaux !",
+        to: 'c2_grilleOk'
+      }
+    },
+
+    c2_grilleOk: { title: "Six morceaux",
+      text: [
+        "Hugo pose les six morceaux sur une pierre plate. Même papier, même crayon bleu que le premier billet. Tout le monde veut lire en même temps."
+      ],
+      clues: ['c2_billet'],
+      prompt: "",
+      choices: [ { label: "Reconstituer le billet", to: 'c2_morceaux' } ]
+    },
+
+    c2_morceaux: { title: "Le billet déchiré",
+      text: [
+        "Les six morceaux sont devant toi. Il faut les remettre dans l'ordre pour lire le message."
+      ],
+      enigme: { kind: 'order',
+        title: "🧩 Le 2e billet",
+        question: "Remets les six morceaux dans l'ordre pour reconstituer le billet. Attention : il contient deux phrases !",
+        items: [
+          "déposez trois tartines",
+          "chez nous, les sotês.",
+          "avant minuit !",
+          "Pour le revoir,",
+          "Fernand passe la semaine",
+          "devant notre grotte"
+        ],
+        answer: [4, 1, 3, 0, 5, 2],
+        incomplete: "Touche les <b>6</b> morceaux, dans l'ordre du billet, avant de valider.",
+        hint: "Deux morceaux commencent par une majuscule. L'un d'eux dit « le revoir » : « le », c'est quelqu'un dont on a déjà parlé avant. Quelle phrase doit donc venir en premier ? Ensuite, chaque morceau doit continuer le précédent. Relis tout à voix basse.",
+        success: "Bravo ! « Fernand passe la semaine chez nous, les sotês. Pour le revoir, déposez trois tartines devant notre grotte avant minuit ! » Déposer des tartines devant une grotte interdite… Celui qui a écrit ça n'a pas lu le panneau !",
+        to: 'c2_morceauxOk'
+      }
+    },
+
+    c2_morceauxOk: { title: "Qui l'a déposé ?",
+      text: [
+        "M. Delcour lit le billet et fronce les sourcils. Une question te brule les lèvres : quand Hugo est arrivé, la grille était vide. Ensuite, toute la classe était là, sous les yeux des deux adultes. Alors, qui a glissé ce billet, et quand ?"
+      ],
+      clues: ['c2_texte'],
+      prompt: "",
+      choices: [ { label: "Faire le point", to: 'c2_hall' } ]
+    },
+
+    c2_hall: { title: "Pique-nique au bord de la Warche",
+      text: [
+        "La classe pique-nique sur les pierres plates, au bord de la rivière. Tu as un peu de temps pour réfléchir."
+      ],
+      prompt: "Que fais-tu ?",
+      choices: [
+        { label: "⏰ Calculer l'heure d'arrivée du groupe d'Hugo", to: 'c2_horaire' },
+        { label: "🗣️ Interroger les témoins : qui était où pendant la lecture du panneau ?", to: 'c2_places', requires: 'c2_heure' },
+        { label: "📝 Faire le point avec M. Delcour", to: 'c2_soir', accuse: true, requires: 'c2_heure' }
+      ]
+    },
+
+    c2_horaire: { title: "L'heure d'arrivée",
+      text: [
+        "Tu rassembles ce que tu sais sur la marche du matin.",
+        C2_CARTE,
+        "<b>Hugo :</b> <span class='speech'>« Nous sommes partis de l'auberge à 9 h 30 pile, sans nous arrêter jusqu'au pont. Avec une classe, je compte toujours 20 minutes pour faire 1 kilomètre. Au pont, pause de 20 minutes. Ensuite, nous avons marché sans nous arrêter jusqu'à la grotte. Le groupe 4, avec M. Delcour, est toujours resté environ 5 minutes derrière nous. »</span>"
+      ],
+      enigme: { kind: 'heure',
+        title: "⏰ Arrivée à la grotte",
+        question: "À quelle heure le groupe d'Hugo est-il arrivé au Trou des Sotês ?",
+        answer: { h: 10, m: 40 },
+        hint: "Calcule étape par étape. Auberge → pont : 1 km, donc 20 minutes. Pause : 20 minutes. Pont → Rochers rouges : 1 km. Rochers rouges → grotte par le sentier balisé : 500 m, c'est la moitié d'un kilomètre… donc la moitié de 20 minutes. Additionne tout et ajoute le résultat à 9 h 30.",
+        success: "10 h 40 ! 20 min (jusqu'au pont) + 20 min (pause) + 20 min (jusqu'aux Rochers rouges) + 10 min (500 m jusqu'à la grotte) = 70 minutes, soit 1 h 10. 9 h 30 + 1 h 10 = 10 h 40. Le groupe 4, cinq minutes derrière, est arrivé à 10 h 45 : la lecture du panneau a commencé à ce moment-là, quand toute la classe était réunie, et elle a duré dix minutes, jusqu'à 10 h 55.",
+        to: 'c2_horaireOk'
+      }
+    },
+
+    c2_horaireOk: { title: "Entre 10 h 40 et 10 h 55",
+      text: [
+        "À 10 h 40, quand Hugo est arrivé, la grille était vide. À 10 h 55, à la fin de la lecture du panneau, le papier y était. Entre les deux, il n'y avait personne d'autre que la classe autour de la grotte. Le billet a donc été glissé pendant la lecture, par quelqu'un qui se trouvait tout près de la grille… Mais qui ?"
+      ],
+      clues: ['c2_heure'],
+      prompt: "",
+      choices: [ { label: "Retourner au pique-nique", to: 'c2_hall' } ]
+    },
+
+    c2_places: { title: "Qui était où ?",
+      text: [
+        "Pendant le pique-nique, tu demandes discrètement à chacun où il se trouvait pendant la lecture du panneau.",
+        "<b>Hugo :</b> <span class='speech'>« J'étais devant le panneau, face aux élèves. Mais devant moi, il y avait vingt enfants serrés les uns contre les autres : la grille, derrière eux, je ne la voyais pas. »</span>",
+        "<b>M. Delcour :</b> <span class='speech'>« Moi, j'étais sur le côté, à côté du panneau, avec Jade qui avait mal au pied. Je regardais Hugo et les élèves du premier rang. »</span>",
+        "<b>Zoé :</b> <span class='speech'>« Le groupe 1 était au premier rang, juste devant Hugo. Malik était à côté de moi : il ne s'est retourné qu'à la fin. »</span>",
+        "<b>Lina :</b> <span class='speech'>« Le groupe 3, on était au troisième rang, derrière le tien. »</span>",
+        "<b>Mathis :</b> <span class='speech'>« Le groupe 4 est arrivé en dernier, alors on s'est mis au dernier rang. Lucas et Noah étaient derrière moi, tout contre la grille. À un moment, j'ai entendu un bruit de papier, mais je n'ai pas fait attention : je croyais que quelqu'un ouvrait un paquet de biscuits. »</span>"
+      ],
+      enigme: { kind: 'qcm',
+        title: "🗣️ Qui a pu glisser le billet ?",
+        question: "Le billet a été glissé dans la grille pendant la lecture du panneau, sans que personne ne le voie. Qui a pu le faire ?",
+        options: [
+          "Malik, puisque c'est justement lui qui a montré le papier à tout le monde, à la fin de la lecture.",
+          "Lucas ou Noah, puisqu'ils étaient tout contre la grille, dans le dos de toute la classe.",
+          "Hugo, puisqu'il était debout, face à toute la classe, pendant toute la lecture du panneau.",
+          "Jade, puisqu'elle n'était pas avec son groupe pendant la lecture, mais sur le côté, avec M. Delcour."
+        ],
+        answer: 1,
+        hint: "Pour glisser un papier dans la grille sans être vu, il faut être tout près de la grille… et que personne ne regarde de ce côté. Où regardaient Hugo et M. Delcour ? Qui se tenait le plus près de la grille ? Et qu'a entendu Mathis ?",
+        success: "Bien raisonné ! Pendant la lecture, toute la classe tournait le dos à la grille, et les deux adultes regardaient le panneau ou le premier rang. Lucas et Noah, au dernier rang, étaient collés à la grille : un seul geste suffisait, et Mathis a même entendu un bruit de papier. Malik était au premier rang, le plus loin de la grille ; Jade était à côté de M. Delcour ; et Hugo, face aux élèves, ne pouvait pas atteindre la grille sans traverser toute la classe.",
+        to: 'c2_placesOk'
+      }
+    },
+
+    c2_placesOk: { title: "Le dernier rang",
+      text: [
+        "Lucas et Noah, les deux élèves de la chambre 3, au dernier rang… Mais lequel des deux a glissé le billet ? Les deux ensemble ? Tu les observes pendant le pique-nique : Lucas fait le clown, comme toujours. Noah, lui, ne dit pas un mot et fixe ses chaussures."
+      ],
+      clues: ['c2_places'],
+      prompt: "",
+      choices: [ { label: "Retourner au pique-nique", to: 'c2_hall' } ]
+    },
+
+    c2_soir: { title: "Le point avec M. Delcour",
+      text: [
+        "Sur le chemin du retour, M. Delcour marche à côté de toi. <span class='speech'>« Alors, détective ? Que dois-je écrire ce soir dans le journal de la classe verte, à propos de ce deuxième billet ? »</span>"
+      ],
+      prompt: "Que proposes-tu d'écrire dans le journal de la classe verte ?",
+      choices: [
+        { label: "« Les sotês ont laissé un message dans leur grotte pour réclamer des tartines. »", to: 'c2_finSotes', accuse: true },
+        { label: "« Hugo a glissé le billet dans la grille ce matin, pendant sa vérification. »", to: 'c2_finHugo', accuse: true },
+        { label: "« Un élève du groupe 1, arrivé en premier, a glissé le billet dans la grille. »", to: 'c2_finGroupe1', accuse: true },
+        { label: "« Le billet a été glissé par Lucas ou Noah, collés à la grille pendant la lecture du panneau. »", to: 'c2_preuves', accuse: true },
+        { label: "« Lucas a glissé le billet : c'est forcément lui, c'est le farceur de la classe. »", to: 'c2_finLucas', accuse: true },
+        { label: "Je n'ai pas fini : je retourne enquêter", to: 'c2_hall' }
+      ]
+    },
+
+    c2_preuves: { title: "Tes preuves",
+      text: [
+        "<span class='speech'>« Lucas ou Noah ? »</span> M. Delcour s'arrête. <span class='speech'>« Ce sont deux élèves de ma classe. Montre-moi tout, dans l'ordre. »</span> Tu ouvres ton carnet."
+      ],
+      dynamic: g => listePreuves(g),
+      auto: g => { const n = nbPreuves(g); return n >= 5 ? 'c2_fin' : n >= 3 ? 'c2_moitie' : 'c2_sansPreuve'; },
+      autoLabel: "Voir la réaction de M. Delcour"
+    },
+
+    c2_fin: { title: "Deux suspects",
+      text: [
+        "M. Delcour hoche lentement la tête. <span class='speech'>« La grille vide à l'arrivée d'Hugo, les heures, la place de chacun, le bruit de papier… Tout se tient. Mais tu as raison de dire « Lucas ou Noah » : rien ne nous dit encore lequel des deux a écrit ces billets. Ni où se trouve Fernand. »</span>",
+        "Le soir, à l'auberge, personne ne dépose de tartines devant la grotte, évidemment. Mais quand tu passes devant la lingerie, la porte est entrouverte. Sur une table, sous une lampe, tu aperçois une boite à couture… et une pelote de laine bleue. Mme Hanne referme vite la porte en te souriant.",
+        "Hugo annonce le programme de demain : <span class='speech'>« Grande randonnée ! Nous monterons la côte de la Ferme Libert, puis nous suivrons le torrent du Trôs-Marets. Préparez de bonnes chaussures ! »</span>"
+      ],
+      ending: { type: 'win', title: "Bravo, détective ! Tu as prouvé que le billet n'a pas été déposé par un sotê, mais par l'un des deux élèves du dernier rang. Lequel ? La suite au chapitre 3 !" }
+    },
+
+    c2_moitie: { title: "Pas tout à fait",
+      text: [
+        "<span class='speech'>« C'est possible »</span>, dit M. Delcour, <span class='speech'>« mais il me faut plus de preuves avant de parler à deux élèves. »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'half', title: "Tu es sur la bonne piste, mais il te faut plus de preuves. As-tu calculé l'heure d'arrivée du groupe d'Hugo et demandé à chacun où il se trouvait pendant la lecture du panneau ?" }
+    },
+
+    c2_sansPreuve: { title: "Sans preuve",
+      text: [
+        "<span class='speech'>« Comment le sais-tu ? »</span> demande M. Delcour. <span class='speech'>« Un détective a toujours des preuves. »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'lose', title: "Il te faut des preuves ! Quand le billet a-t-il été déposé, et qui se trouvait tout près de la grille ?" }
+    },
+
+    c2_finSotes: { title: "Le message des sotês",
+      text: [
+        "M. Delcour sourit. <span class='speech'>« Des sotês qui écrivent sur une page de cahier, au crayon bleu, comme le premier billet ? Et qui demandent qu'on dépose des tartines devant une grotte interdite ? Ça ressemble plutôt à un élève… »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'lose', title: "Ce billet ressemble trait pour trait au premier, écrit par un élève. Cherche qui a pu le déposer, et comment." }
+    },
+
+    c2_finHugo: { title: "La vérification d'Hugo",
+      text: [
+        "<span class='speech'>« Hugo ? »</span> M. Delcour secoue la tête. <span class='speech'>« Il a regardé la grille en arrivant, et pendant la lecture, il était face à la classe, loin de la grille. Et pourquoi écrirait-il « Mersi » avec un s ? Non : cherche plutôt qui se trouvait près de la grille. »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'lose', title: "Rien ne désigne Hugo. Le billet a été glissé pendant la lecture du panneau : qui se tenait tout contre la grille ?" }
+    },
+
+    c2_finGroupe1: { title: "Le groupe de tête",
+      text: [
+        "<span class='speech'>« Le groupe 1 ? »</span> M. Delcour réfléchit. <span class='speech'>« Pendant la lecture, il était au premier rang, juste sous les yeux d'Hugo, le plus loin possible de la grille. Et Malik ne l'a pas déposé : il l'a seulement montré. Cherche plutôt qui se tenait contre la grille. »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'lose', title: "Le groupe 1 était au premier rang, loin de la grille. Qui se tenait tout contre la grille pendant la lecture du panneau ?" }
+    },
+
+    c2_finLucas: { title: "Un seul suspect ?",
+      text: [
+        "<span class='speech'>« Forcément lui ? »</span> M. Delcour fronce les sourcils. <span class='speech'>« Être farceur, ce n'est pas une preuve. Et Lucas n'était pas seul contre la grille : Noah était juste à côté de lui. Ton titre accuse un seul élève sans savoir lequel des deux a écrit le billet. »</span>"
+      ],
+      ending: { backTo: 'c2_hall', type: 'half', title: "Deux élèves se tenaient contre la grille. Rien ne dit encore lequel a écrit les billets : ne l'accuse pas trop vite !" }
+    }
+  });
+  /* =====================================================================
+     LA CLASSE VERTE — CHAPITRE 3 — LA CÔTE DE LA FERME LIBERT (niveau 2)
+     Compétences : calculer avec un pourcentage de pente ; comparer des écrits
+     (outil d'écriture + fautes) ; distinguer ce qu'un témoin a vu et ce qu'il
+     suppose ; calculer une heure à partir de deux indications ; observer un
+     dessin en le reliant au règlement ; mobiliser ses souvenirs.
+     ===================================================================== */
+  const C3_NOAH = [
+    "« Lundi soir, c'était le tour de Lucas de garder Fernand. »",
+    "« Après le loup-garou, il l'a oublié sur la terrasse. »",
+    "« Un peu plus tard, de la fenêtre de notre chambre, j'ai vu quelqu'un, avec une lampe de poche, décrocher quelque chose de la clôture et rentrer dans l'auberge. »",
+    "« Cinq minutes après, Lucas est descendu chercher Fernand. Il est remonté les mains vides, avec ses bottes pleines de boue, et il pleurait presque. »",
+    "« Il avait tellement peur d'être grondé qu'il a inventé l'histoire des sotês. Moi, je n'ai rien osé dire. »"
+  ];
+
+  Object.assign(CLUES, {
+    c3_cote:    "La côte de la Ferme Libert : environ 1,2 km avec une pente de 12 %, soit 144 m de montée.",
+    c3_cartes:  "Une seule carte postale est écrite au crayon bleu ET contient les fautes « Mersi » et « vol » : celle de Lucas. C'est lui qui a écrit les billets.",
+    c3_noah:    "Noah : Lucas avait oublié Fernand sur la terrasse. Il est descendu le chercher et il est remonté les mains vides. Lucas n'a donc pas Fernand.",
+    c3_tri:     "Noah a vu une personne avec une lampe de poche décrocher quelque chose de la clôture. Qu'elle soit un adulte, que ce soit Fernand ou Hugo, ce sont des suppositions.",
+    c3_dessin:  "Sur le dessin de Noah, la personne de la terrasse porte un gros trousseau de clés à la ceinture. D'après le règlement, c'est le personnel qui ferme la porte à clé : elle travaille à l'auberge.",
+    c3_ronde:   "Le personnel fait sa ronde de la terrasse un quart d'heure avant de fermer la porte à clé (22 h 30), donc à 22 h 15. Lucas est descendu à 22 h 20 : trop tard, Fernand n'était plus là.",
+    c3_lingere: "Indices qui mènent à la lingerie : machine à coudre à 6 h 30 (Inès), pelote de laine bleue et boite à couture (mardi soir), clés du personnel (dessin de Noah), ronde à 22 h 15."
+  });
+
+  CHAPITRES.push({
+    n: 3, titre: "La côte de la Ferme Libert", niveau: 2, pret: true,
+    resume: "Grande randonnée jusqu'à la Ferme Libert. Lucas ou Noah ? Et surtout : qui a emporté Fernand ?",
+    first: 'c3_debut',
+    preuves: ['c3_cartes', 'c3_noah', 'c3_tri', 'c3_dessin', 'c3_ronde', 'c3_lingere'],
+    endings: [
+      { id: 'c3_fin',        label: "🔑 Les clés du personnel" },
+      { id: 'c3_moitie',     label: "🤔 Pas tout à fait" },
+      { id: 'c3_sansPreuve', label: "😶 Sans preuve" },
+      { id: 'c3_finNoah',    label: "🤐 Le mauvais secret" },
+      { id: 'c3_finValise',  label: "🧳 La valise de Lucas" },
+      { id: 'c3_finTheo',    label: "✏️ Un crayon ne suffit pas" },
+      { id: 'c3_finMalik',   label: "🔤 Une faute ne suffit pas" }
+    ]
+  });
+
+  Object.assign(S, {
+    c3_debut: { title: "La côte",
+      text: [
+        "Mercredi 12 mai, 9 h. Toute la classe, en file et groupe par groupe, quitte l'auberge et traverse Bévercé. Devant vous se dresse une route qui monte, qui monte… jusqu'à la Ferme Libert, tout en haut.",
+        "Hugo s'arrête au pied de la côte et montre un panneau routier : un triangle avec une pente et le nombre <b>12 %</b>. <span class='speech'>« La côte fait à peu près 1,2 kilomètre. 12 %, cela veut dire qu'à chaque fois qu'on avance de 100 mètres, on monte de 12 mètres. Qui me dit de combien de mètres nous allons monter ? »</span>"
+      ],
+      enigme: { kind: 'numbers',
+        title: "⛰️ La côte de la Ferme Libert",
+        question: "Calcule avec les informations d'Hugo.",
+        fields: [
+          { label: "1,2 km, cela fait combien de fois 100 mètres ?", answer: 12 },
+          { label: "De combien de mètres allez-vous monter en tout ?", answer: 144 }
+        ],
+        hint: "1,2 km = 1 200 m. Dans 1 200 m, combien de fois y a-t-il 100 m ? Ensuite, chaque fois, on monte de 12 m : multiplie.",
+        success: "Bravo ! 1 200 m, c'est 12 fois 100 m. Et 12 × 12 m = 144 m de montée : à peu près la hauteur d'un immeuble de 45 étages ! Pas étonnant que tout le monde souffle…",
+        to: 'c3_debutOk'
+      }
+    },
+
+    c3_debutOk: { title: "Au sommet",
+      text: [
+        "Une heure plus tard, toute la classe arrive au sommet, rouge et essoufflée, mais fière. Devant la Ferme Libert, la vue sur la vallée est magnifique. Après le pique-nique, M. Delcour distribue des cartes postales : <span class='speech'>« Chacun écrit à sa famille ! Je relirai les fautes avant de les poster. »</span>",
+        "Pendant que tu écris la tienne, tu observes la chambre 3. Lucas plaisante, comme d'habitude. Noah, lui, dessine dans un petit carnet sans parler à personne."
+      ],
+      clues: ['c3_cote'],
+      prompt: "",
+      choices: [ { label: "Continuer", to: 'c3_hall' } ]
+    },
+
+    c3_hall: { title: "À la Ferme Libert",
+      text: [
+        "Il reste une demi-heure avant de repartir vers le Trôs-Marets. Les élèves se reposent sur l'herbe, sous le regard de M. Delcour et d'Hugo."
+      ],
+      prompt: "Que fais-tu ?",
+      choices: [
+        { label: "✉️ Aider M. Delcour à relire les cartes postales", to: 'c3_cartes' },
+        { label: "🗣️ Parler à Noah, seul dans son coin", to: 'c3_noah', requires: 'c3_cartes' },
+        { label: "🗂️ Trier le témoignage de Noah : vu ou supposé ?", to: 'c3_tri', requires: 'c3_noah' },
+        { label: "🖍️ Regarder le dessin de Noah", to: 'c3_dessin', requires: 'c3_tri' },
+        { label: "⏰ Interroger Hugo sur la fermeture de la terrasse", to: 'c3_ronde', requires: 'c3_dessin' },
+        { label: "🧠 Rassembler tes souvenirs sur l'auberge", to: 'c3_memoire', requires: 'c3_ronde' },
+        { label: "📝 Faire le point avec M. Delcour", to: 'c3_soir', accuse: true, requires: 'c3_noah' }
+      ]
+    },
+
+    c3_cartes: { title: "Les cartes postales",
+      text: [
+        "M. Delcour s'assied à côté de toi avec la pile de cartes. <span class='speech'>« Tiens, aide-moi à relire celles de la chambre 3. »</span> Il te jette un regard entendu : il sait à quoi tu penses. Souviens-toi des deux billets : écrits <b>au crayon bleu</b>, avec les fautes « vol » et « Mersi ».",
+        carte("Malik", "au stylo noir", "Salut mamie ! L'auberge est super et on mange bien. Mersi pour l'argent de poche ! Ce matin, on a monté une côte terrible. Gros bisous, Malik", "#222"),
+        carte("Noah", "au stylo noir", "Chère maman, la classe verte, c'est bien, mais j'ai hâte de rentrer. J'ai un secret trop lourd pour moi. Je te raconterai. Merci pour tout. Noah", "#222"),
+        carte("Théo", "au crayon bleu", "Chers papa et maman, ici il fait beau. Hier, on a marché jusqu'à une grotte où vivent des chauves-souris. Merci pour les biscuits ! Bisous, Théo", "#2340A8"),
+        carte("Lucas", "au crayon bleu", "Cher papy, ici c'est génial ! Mersi pour la lampe de poche. Hier, on a vu un grand oiseau qui vol au-dessus de la rivière. À bientôt, Lucas", "#2340A8")
+      ],
+      enigme: { kind: 'qcm',
+        title: "✉️ La même main ?",
+        question: "Quelle carte a été écrite par la personne qui a écrit les deux billets ?",
+        options: [
+          "La carte de Malik",
+          "La carte de Noah",
+          "La carte de Théo",
+          "La carte de Lucas"
+        ],
+        answer: 3,
+        hint: "Il faut deux indices à la fois : le bon outil (le crayon bleu) ET les mêmes fautes que dans les billets (« Mersi », « vol »). Une carte n'a que la faute, une autre n'a que le crayon bleu…",
+        success: "Exact ! Seule la carte de Lucas réunit les deux indices : écrite au crayon bleu, avec « Mersi » et « il vol ». Malik écrit aussi « Mersi », mais au stylo noir ; Théo écrit au crayon bleu, mais sans faute. Un seul indice ne suffisait pas : il fallait les deux !",
+        to: 'c3_cartesOk'
+      }
+    },
+
+    c3_cartesOk: { title: "Lucas",
+      text: [
+        "M. Delcour soupire. <span class='speech'>« Lucas a donc écrit les billets. Mais écrire des billets, ce n'est pas forcément avoir caché Fernand… Et la carte de Noah m'inquiète : « un secret trop lourd pour moi ». »</span>"
+      ],
+      clues: ['c3_cartes'],
+      prompt: "",
+      choices: [ { label: "Retourner sur l'herbe", to: 'c3_hall' } ]
+    },
+
+    c3_noah: { title: "Le secret de Noah",
+      text: [
+        "Tu t'assieds à côté de Noah, sous le regard de M. Delcour qui n'est qu'à quelques mètres. Tu lui parles doucement de sa carte. Après un long silence, il se met à tout raconter."
+      ],
+      enigme: { kind: 'phrase',
+        title: "🗣️ Le témoignage de Noah",
+        question: "Touche la phrase qui prouve que Lucas n'a pas Fernand, puis valide.",
+        passage: C3_NOAH,
+        dialogue: true,
+        answer: [3],
+        pieges: { 0: "Cette phrase dit que Lucas devait garder Fernand. Elle ne dit pas s'il l'a encore.",
+                  1: "Lucas a oublié Fernand sur la terrasse, c'est vrai. Mais l'a-t-il récupéré ensuite ? Cherche ce qui s'est passé après.",
+                  2: "Cette phrase parle de quelqu'un d'autre que Lucas. Cherche ce qui s'est passé quand Lucas est descendu.",
+                  4: "Cette phrase explique pourquoi Lucas a inventé les sotês. Mais dit-elle s'il a Fernand ?" },
+        hint: "Cherche la phrase où Lucas va chercher Fernand. Que rapporte-t-il ?",
+        success: "Bien lu : Lucas est remonté les mains vides ! Il a écrit les billets parce qu'il avait peur d'être grondé… mais il ne sait pas où est Fernand. Quelqu'un d'autre l'a emporté, juste avant lui.",
+        to: 'c3_noahOk'
+      }
+    },
+
+    c3_noahOk: { title: "Un secret trop lourd",
+      text: [
+        "Noah essuie ses yeux. <span class='speech'>« J'ai tout dessiné dans mon carnet, mardi matin, pour ne rien oublier. »</span> Il te tend le carnet. Tu notes tout ce qu'il t'a dit."
+      ],
+      clues: ['c3_noah'],
+      prompt: "",
+      choices: [ { label: "Retourner sur l'herbe", to: 'c3_hall' } ]
+    },
+
+    c3_tri: { title: "Vu ou supposé ?",
+      text: [
+        "Tu relis tes notes. Noah t'a dit beaucoup de choses, mais tout n'a pas la même valeur. Il a aussi ajouté : <span class='speech'>« La personne était grande, je pense que c'était un adulte. Ce qu'elle a décroché, c'était surement Fernand. Moi, au début, j'ai cru que c'était Hugo, il fait toujours des blagues… »</span>",
+        "<div class='doc regl'>" + C3_NOAH.map(p => `<p style='margin:0 0 6px'>${p}</p>`).join('') + "</div>"
+      ],
+      enigme: { kind: 'classify',
+        title: "🗂️ Vu ou supposé ?",
+        question: "Pour chaque phrase, dis si Noah l'a vu lui-même ou s'il le suppose seulement.",
+        categories: ["Noah l'a vu lui-même", "Noah le suppose"],
+        items: [
+          { label: "Quelqu'un a décroché quelque chose de la clôture.", answer: 0 },
+          { label: "Cette personne était un adulte.", answer: 1 },
+          { label: "C'était Hugo, qui fait toujours des blagues.", answer: 1 },
+          { label: "La personne avait une lampe de poche.", answer: 0 },
+          { label: "Lucas est remonté les mains vides.", answer: 0 },
+          { label: "Ce que la personne a décroché, c'était Fernand.", answer: 1 }
+        ],
+        hint: "Repère les petits mots qui montrent qu'on n'est pas sûr : « je pense », « surement », « j'ai cru ». Ce qui est dit avec ces mots-là, Noah le suppose.",
+        success: "Parfait ! Noah a vu une personne avec une lampe décrocher quelque chose de la clôture, et Lucas remonter les mains vides. Mais « un adulte », « Fernand », « Hugo », ce sont des suppositions : « je pense », « surement », « j'ai cru ». Il faut des preuves pour les vérifier.",
+        to: 'c3_triOk'
+      }
+    },
+
+    c3_triOk: { title: "Des suppositions à vérifier",
+      text: [
+        "Le dessin de Noah pourrait t'aider à vérifier ses suppositions. Un dessin fait juste après, c'est un précieux témoignage."
+      ],
+      clues: ['c3_tri'],
+      prompt: "",
+      choices: [ { label: "Retourner sur l'herbe", to: 'c3_hall' } ]
+    },
+
+    c3_dessin: { title: "Le dessin de Noah",
+      text: [
+        "Tu ouvres le carnet de Noah. Il a dessiné aux crayons de couleur ce qu'il a vu lundi soir, depuis la fenêtre de la chambre 3. C'est un dessin plein de détails. Souviens-toi du règlement de l'auberge : qui ferme la porte de la terrasse à clé, le soir ?"
+      ],
+      enigme: { kind: 'spot',
+        title: "🖍️ Le détail qui compte",
+        question: "Observe tout le dessin. Touche le détail qui prouve que la personne de la terrasse travaille à l'auberge, puis valide.",
+        img: IMG + 'classeverte_dessin.webp',
+        alt: "Le dessin de Noah aux crayons de couleur : la terrasse de l'auberge la nuit, avec une personne qui tient une lampe de poche",
+        zone: { x1: 0.56, y1: 0.57, x2: 0.65, y2: 0.71 },
+        hint: "La lampe de poche, tout le monde peut en avoir une : Lucas en a même reçu une de son papy ! Cherche plutôt un objet que seul le personnel de l'auberge possède. Relis le règlement : qui ferme la porte à clé à 22 h 30 ?",
+        success: "C'est ça ! À sa ceinture pend un gros trousseau de clés. Or, d'après le règlement, c'est le personnel qui ferme à clé la porte de la terrasse. La lampe de poche, la capuche et le chat sur le muret ne prouvaient rien. La personne qui a emporté Fernand travaille à l'auberge !",
+        to: 'c3_dessinOk'
+      }
+    },
+
+    c3_dessinOk: { title: "Le personnel",
+      text: [
+        "Ce n'est donc pas un élève, ni un sotê, qui a emporté Fernand : c'est quelqu'un du personnel. Mais qui ? Hugo ? La cuisinière ? Quelqu'un d'autre ? Et à quelle heure exactement ?"
+      ],
+      clues: ['c3_dessin'],
+      prompt: "",
+      choices: [ { label: "Retourner sur l'herbe", to: 'c3_hall' } ]
+    },
+
+    c3_ronde: { title: "La fermeture de la terrasse",
+      text: [
+        "Tu demandes à Hugo, l'air de rien, comment on ferme l'auberge le soir.",
+        "<b>Hugo :</b> <span class='speech'>« Moi, je rentre chez moi à 21 h 30. C'est Mme Hanne, la lingère, qui fait la fermeture : elle fait d'abord le tour de la terrasse avec sa lampe pour ramasser ce que les enfants oublient, puis elle ferme la porte vitrée à clé. Elle commence sa ronde un quart d'heure avant l'heure de fermeture du règlement. »</span>",
+        "Tu repenses aux mots de Noah : <span class='speech'>« La personne est sortie sur la terrasse et elle est allée tout droit à la clôture, c'est la première chose qu'elle a faite. Cinq minutes après, Lucas est descendu. »</span>"
+      ],
+      enigme: { kind: 'heure',
+        title: "⏰ Lucas trop tard",
+        question: "À quelle heure Lucas est-il descendu sur la terrasse pour chercher Fernand ?",
+        answer: { h: 22, m: 20 },
+        hint: "Deux étapes. D'abord, à quelle heure le règlement dit-il que la porte est fermée à clé ? La ronde commence un quart d'heure avant : c'est à ce moment-là que Noah a vu la personne aller à la clôture. Ensuite, Lucas est descendu cinq minutes plus tard.",
+        success: "22 h 20 ! La porte est fermée à 22 h 30, la ronde commence un quart d'heure avant, à 22 h 15. Lucas descend cinq minutes plus tard, à 22 h 20 : Mme Hanne venait d'emporter Fernand ! Et Hugo, lui, était rentré chez lui depuis 21 h 30.",
+        to: 'c3_rondeOk'
+      }
+    },
+
+    c3_rondeOk: { title: "Mme Hanne",
+      text: [
+        "Mme Hanne, la lingère… Celle qui ferme la terrasse, avec un trousseau de clés à la ceinture. Ce nom te dit quelque chose. Il est temps de rassembler tout ce que tu as remarqué depuis lundi."
+      ],
+      clues: ['c3_ronde'],
+      prompt: "",
+      choices: [ { label: "Retourner sur l'herbe", to: 'c3_hall' } ]
+    },
+
+    c3_memoire: { title: "Tes souvenirs",
+      text: [
+        "Tu fermes les yeux et tu repenses à tout ce que tu as vu et entendu à l'auberge depuis lundi. Ton carnet peut t'aider."
+      ],
+      enigme: { kind: 'qcm', multi: true,
+        title: "🧠 Les indices de la lingerie",
+        question: "Parmi ces souvenirs, lesquels mènent vers la lingerie et Mme Hanne ? Coche toutes les bonnes réponses.",
+        options: [
+          "Des bottes pleines de boue rouge étaient rangées sur l'étagère verte.",
+          "Inès a entendu une machine à coudre dans la lingerie, mardi à 6 h 30.",
+          "Mardi soir, tu as aperçu une pelote de laine bleue et une boite à couture dans la lingerie.",
+          "Hugo a raconté la légende devant le feu de bois, lundi soir.",
+          "Le règlement dit qu'un vêtement abimé se dépose à la lingerie.",
+          "Le 2e billet réclamait trois tartines devant la grotte."
+        ],
+        answer: [1, 2, 4],
+        hint: "Pour chaque souvenir, demande-toi : parle-t-il de la lingerie, de couture ou de réparation ? Les bottes et les tartines concernent Lucas ; la légende, c'était Hugo.",
+        success: "Excellente mémoire ! La machine à coudre à l'aube, la laine bleue (comme l'écharpe de Fernand) et la boite à couture, et le règlement : les choses abimées vont à la lingerie. Fernand était déchiré par le clou… Et si quelqu'un l'avait réparé, comme les sotês de la légende ?",
+        to: 'c3_memoireOk'
+      }
+    },
+
+    c3_memoireOk: { title: "Comme dans la légende",
+      text: [
+        "Tu te rappelles la fin de la légende : « lorsqu'un objet disparait pendant la nuit et revient réparé, c'est qu'un sotê est passé par là ». Fernand n'a pas encore réapparu… mais tu as une idée."
+      ],
+      clues: ['c3_lingere'],
+      prompt: "",
+      choices: [ { label: "Retourner sur l'herbe", to: 'c3_hall' } ]
+    },
+
+    c3_soir: { title: "Le point avec M. Delcour",
+      text: [
+        "Sur le chemin du Trôs-Marets, au bord du torrent, M. Delcour marche à côté de toi. <span class='speech'>« Alors, détective ? Qu'est-ce que je note ce soir dans le journal de la classe verte ? »</span>"
+      ],
+      prompt: "Que proposes-tu d'écrire dans le journal de la classe verte ?",
+      choices: [
+        { label: "« C'est Noah qui a écrit les billets : il cache un secret trop lourd pour lui. »", to: 'c3_finNoah', accuse: true },
+        { label: "« Lucas a écrit les billets, mais Fernand a été emporté par quelqu'un du personnel. »", to: 'c3_preuves', accuse: true },
+        { label: "« Lucas a caché Fernand dans sa valise, puis il a écrit les billets pour se couvrir. »", to: 'c3_finValise', accuse: true },
+        { label: "« Théo a écrit les billets : sa carte postale est écrite au crayon bleu. »", to: 'c3_finTheo', accuse: true },
+        { label: "« Malik a écrit les billets : il écrit « Mersi » avec un s, comme l'auteur des billets. »", to: 'c3_finMalik', accuse: true },
+        { label: "Je n'ai pas fini : je retourne enquêter", to: 'c3_hall' }
+      ]
+    },
+
+    c3_preuves: { title: "Tes preuves",
+      text: [
+        "<span class='speech'>« Quelqu'un du personnel ? »</span> M. Delcour s'arrête au bord du torrent. <span class='speech'>« Montre-moi tout. »</span> Tu ouvres ton carnet."
+      ],
+      dynamic: g => listePreuves(g),
+      auto: g => { const n = nbPreuves(g); return n >= 5 ? 'c3_fin' : n >= 3 ? 'c3_moitie' : 'c3_sansPreuve'; },
+      autoLabel: "Voir la réaction de M. Delcour"
+    },
+
+    c3_fin: { title: "Les clés du personnel",
+      text: [
+        "M. Delcour lit tout, puis appelle Lucas. Lucas baisse la tête et avoue tout : il a oublié Fernand sur la terrasse, il est descendu le chercher, il ne l'a pas trouvé, et il a eu si peur d'être grondé qu'il a inventé les sotês. <span class='speech'>« Pardon… Je ne voulais pas faire peur à tout le monde. Mais je vous jure que je ne sais pas où est Fernand ! »</span>",
+        "M. Delcour pose la main sur son épaule. <span class='speech'>« Merci de dire la vérité, Lucas. Nous en reparlerons. »</span> Puis il se tourne vers toi et chuchote : <span class='speech'>« Mme Hanne… Demain soir, c'est la grande soirée d'adieu, la « nuit des Sotês ». Je te laisse trouver le bon moment pour lui parler. Avec gentillesse : rien ne dit qu'elle a fait quelque chose de mal. »</span>",
+        "Le soir, à l'auberge, quand tu passes devant la lingerie, la machine à coudre ronronne derrière la porte."
+      ],
+      ending: { type: 'win', title: "Bravo, détective ! Tu sais qui a écrit les billets, et que Fernand a été emporté par le personnel de l'auberge. Que lui est-il arrivé ? La suite au chapitre 4 !" }
+    },
+
+    c3_moitie: { title: "Pas tout à fait",
+      text: [
+        "<span class='speech'>« Tu as peut-être raison »</span>, dit M. Delcour, <span class='speech'>« mais il me faut plus de preuves avant de parler à Lucas… et au personnel. »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'half', title: "Tu es sur la bonne piste, mais il te faut plus de preuves. As-tu relu les cartes postales, écouté Noah, trié son témoignage, observé son dessin, interrogé Hugo et rassemblé tes souvenirs ?" }
+    },
+
+    c3_sansPreuve: { title: "Sans preuve",
+      text: [
+        "<span class='speech'>« Sur quoi te bases-tu ? »</span> demande M. Delcour. <span class='speech'>« Un détective ne dit rien sans preuves. »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'lose', title: "Il te faut des preuves ! Compare les cartes postales avec les billets, puis écoute Noah." }
+    },
+
+    c3_finNoah: { title: "Le mauvais secret",
+      text: [
+        "<span class='speech'>« Noah ? »</span> M. Delcour secoue la tête. <span class='speech'>« Sa carte est écrite au stylo noir, sans aucune faute. Avoir un secret, ce n'est pas être coupable : parfois, c'est seulement savoir quelque chose et ne pas oser le dire. »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'lose', title: "La carte de Noah ne ressemble pas aux billets. Et si son secret, c'était ce qu'il a vu ? Va lui parler." }
+    },
+
+    c3_finValise: { title: "La valise de Lucas",
+      text: [
+        "<span class='speech'>« Dans sa valise ? »</span> M. Delcour fronce les sourcils. <span class='speech'>« Pourtant, Noah l'a vu remonter les mains vides. Lucas a écrit les billets, oui… mais rien ne prouve qu'il a Fernand. »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'half', title: "Lucas a bien écrit les billets, mais il est remonté les mains vides. Qui a emporté Fernand avant lui ?" }
+    },
+
+    c3_finTheo: { title: "Un crayon ne suffit pas",
+      text: [
+        "<span class='speech'>« Théo ? »</span> M. Delcour relit la carte. <span class='speech'>« Elle est écrite au crayon bleu, c'est vrai… mais sans aucune faute. Beaucoup d'élèves ont un crayon bleu ! Un seul indice ne suffit pas. »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'lose', title: "Le crayon bleu seul ne suffit pas. Quelle carte a à la fois le crayon bleu ET les fautes des billets ?" }
+    },
+
+    c3_finMalik: { title: "Une faute ne suffit pas",
+      text: [
+        "<span class='speech'>« Malik ? »</span> M. Delcour relit la carte. <span class='speech'>« Il écrit « Mersi », c'est vrai… mais au stylo noir. Et beaucoup d'élèves font cette faute-là ! Un seul indice ne suffit pas. »</span>"
+      ],
+      ending: { backTo: 'c3_hall', type: 'lose', title: "La faute seule ne suffit pas. Quelle carte a à la fois les fautes des billets ET le crayon bleu ?" }
+    }
+  });
+  /* =====================================================================
+     LA CLASSE VERTE — CHAPITRE 4 — LA NUIT DES SOTÊS (niveau 3)
+     Compétences : observer une image pleine de leurres ; comparer trois écrits ;
+     lire un registre et calculer une durée sur plusieurs jours ; remettre des
+     événements de toute l'enquête dans l'ordre ; comprendre les raisons d'un
+     personnage ; attribuer chaque action à la bonne personne.
+     ===================================================================== */
+  const C4_CARTON = "<div class='doc carte'><div class='carte-tete'>🏷️ Petit carton plié, posé juste à côté de Fernand — écrit à l'encre verte</div>" +
+    "<div class='carte-texte' style='color:#1F6B3A'>Chers enfants, ce petit castor s'était blessé à un clou de la terrasse. Il est soigné. Prenez bien soin de lui. — Un sotê de Bévercé</div></div>";
+
+  const C4_REGISTRE = "<div class='doc regl'><h4>🧵 Registre de la lingerie — semaine du 10 mai</h4>" +
+    "<table class='tab'><tr><th>Quand ?</th><th>Quoi ?</th><th>Travail</th></tr>" +
+    "<tr><td>Lundi 22 h 15</td><td>Castor en peluche brun, écharpe bleue (trouvé sur la terrasse, accroché à un clou de la clôture)</td><td>Oreille et côté déchirés, écharpe effilochée : à réparer</td></tr>" +
+    "<tr><td>Mardi 6 h 30</td><td>Castor en peluche</td><td>Côté recousu à la machine</td></tr>" +
+    "<tr><td>Mardi 15 h</td><td>Sweat gris (chambre 3)</td><td>Bouton recousu</td></tr>" +
+    "<tr><td>Mardi 21 h</td><td>Castor en peluche</td><td>Oreille recousue à la main, laine bleue</td></tr>" +
+    "<tr><td>Mercredi 20 h</td><td>Castor en peluche</td><td>Écharpe raccommodée</td></tr>" +
+    "<tr><td>Jeudi 7 h</td><td>Castor en peluche</td><td>Terminé : déposé sur l'étagère de la grande salle</td></tr></table></div>";
+
+  Object.assign(CLUES, {
+    c4_etiquette: "Fernand est revenu recousu. Une étiquette numérotée de la lingerie est épinglée à son écharpe, et un petit carton écrit à l'encre verte est posé à côté de lui.",
+    c4_carton:    "Le carton n'est pas de l'auteur des billets : aucune faute, encre verte sur un carton, et il parle du clou de la terrasse, que Lucas ne connaissait pas.",
+    c4_registre:  "Registre de la lingerie : castor trouvé lundi à 22 h 15 sur la terrasse, réparé mardi et mercredi, rendu jeudi à 7 h, après 56 h 45 min à la lingerie.",
+    c4_ordre:     "Ordre des faits : Lucas oublie Fernand ; Mme Hanne le décroche (22 h 15) ; Lucas descend trop tard (22 h 20) ; 1er billet ; machine à coudre (6 h 30) ; 2e billet dans la grille ; retour de Fernand jeudi.",
+    c4_hanne:     "Mme Hanne a rendu Fernand en cachette, signé « un sotê », pour faire comme dans la légende, puisque tout le monde parlait des sotês. Elle s'excuse de ne pas avoir prévenu M. Delcour.",
+    c4_qui:       "Lucas a oublié Fernand et écrit les billets ; Mme Hanne a décroché et réparé Fernand ; Noah a tout vu et dessiné la scène."
+  });
+
+  CHAPITRES.push({
+    n: 4, titre: "La nuit des Sotês", niveau: 3, pret: true,
+    resume: "Dernier jour de classe verte. Fernand revient… recousu. Qui l'a réparé, et pourquoi en secret ?",
+    first: 'c4_debut',
+    preuves: ['c4_etiquette', 'c4_carton', 'c4_registre', 'c4_ordre', 'c4_hanne', 'c4_qui'],
+    endings: [
+      { id: 'c4_fin',        label: "🌲 La nuit des Sotês" },
+      { id: 'c4_moitie',     label: "🤔 Pas tout à fait" },
+      { id: 'c4_sansPreuve', label: "😶 Sans preuve" },
+      { id: 'c4_finSotes',   label: "🧙 Les sotês existent ?" },
+      { id: 'c4_finVol',     label: "🧵 Une voleuse ?" },
+      { id: 'c4_finLucas',   label: "👉 Tout sur Lucas" },
+      { id: 'c4_finHugo',    label: "🎭 Le grand jeu d'Hugo" }
+    ]
+  });
+
+  Object.assign(S, {
+    c4_debut: { title: "Jeudi matin",
+      text: [
+        "Jeudi 13 mai, 7 h 10. C'est le dernier jour de la classe verte. En traversant la grande salle, tu t'arrêtes net devant l'étagère : pendant la nuit, quelqu'un y a rangé tous les objets trouvés de la semaine. Et Zoé, qui passe derrière toi, s'écrie : « Fernand est revenu ! »"
+      ],
+      enigme: { kind: 'spot',
+        title: "🧸 Le retour",
+        question: "Observe toute l'étagère. Touche l'indice qui montre d'où revient Fernand, puis valide.",
+        img: IMG + 'classeverte_etagere.webp',
+        alt: "L'étagère de la grande salle couverte d'objets trouvés",
+        zone: { x1: 0.73, y1: 0.72, x2: 0.80, y2: 0.83 },
+        hint: "Relis la description de Fernand au tout début de l'enquête : de quel animal s'agit-il ? Plusieurs peluches peuvent te tromper. Quand tu l'as trouvé, observe-le de très près.",
+        success: "Fernand est de retour, sur le rayon du bas ! L'ourson à l'écharpe bleue, le chien et l'écureuil n'étaient que des pièges, tout comme les étiquettes de la casquette et du sac à dos. Son côté est recousu, son oreille aussi, et son écharpe est comme neuve. Sur l'écharpe, une épingle à nourrice tient une petite étiquette : « Lingerie — n° 14 ». Et juste à côté de lui, un petit carton plié porte un message écrit à l'encre verte…",
+        to: 'c4_debutOk'
+      }
+    },
+
+    c4_debutOk: { title: "Fernand est revenu !",
+      text: [
+        "En quelques minutes, toute la classe en pyjama entoure Fernand. <span class='speech'>« Les sotês l'ont réparé ! »</span> crie Zoé. <span class='speech'>« Comme dans la légende ! »</span> Lucas devient tout pâle. Noah te regarde. M. Delcour, lui, te fait un petit signe de tête : à toi de jouer.",
+        "Ce soir, pour la dernière soirée, Hugo organise la « nuit des Sotês » devant le feu de bois. Tu as la journée pour comprendre ce qui s'est vraiment passé."
+      ],
+      clues: ['c4_etiquette'],
+      prompt: "",
+      choices: [ { label: "Commencer l'enquête", to: 'c4_hall' } ]
+    },
+
+    c4_hall: { title: "Le dernier jour",
+      text: [
+        "Les valises sont presque prêtes. Il te reste quelques heures avant la nuit des Sotês."
+      ],
+      prompt: "Que fais-tu ?",
+      choices: [
+        { label: "🏷️ Comparer le petit carton avec les billets", to: 'c4_carton' },
+        { label: "🧵 Frapper à la porte de la lingerie", to: 'c4_lingerie', requires: 'c4_carton' },
+        { label: "🧩 Remettre toute l'histoire dans l'ordre", to: 'c4_ordre', requires: 'c4_registre' },
+        { label: "🗣️ Écouter Mme Hanne", to: 'c4_hanne', requires: 'c4_ordre' },
+        { label: "🧠 Qui a fait quoi ?", to: 'c4_qui', requires: 'c4_hanne' },
+        { label: "🔥 La nuit des Sotês : raconter la vérité", to: 'c4_soir', accuse: true, requires: 'c4_carton' }
+      ]
+    },
+
+    c4_carton: { title: "Le petit carton",
+      text: [
+        "Tu poses le carton à côté de tes notes sur les deux billets. Rappelle-toi : les billets étaient écrits au crayon bleu, sur une page de cahier, avec les fautes « vol » et « Mersi ».",
+        C4_CARTON
+      ],
+      enigme: { kind: 'qcm', multi: true,
+        title: "🏷️ Une autre main",
+        question: "Quels indices montrent que ce carton n'a PAS été écrit par l'auteur des billets ? Coche toutes les bonnes réponses.",
+        options: [
+          "Il est signé par un sotê.",
+          "Il ne contient aucune faute d'orthographe.",
+          "Il est écrit à l'encre verte, sur un carton, et pas au crayon bleu sur une page de cahier.",
+          "Il parle de pain, comme le premier billet.",
+          "Il tutoie les enfants.",
+          "Il sait que Fernand s'est blessé à un clou de la terrasse, ce que l'auteur des billets ignorait."
+        ],
+        answer: [1, 2, 5],
+        hint: "Compare point par point : les fautes, l'outil et le papier, ce que l'auteur sait. Attention aux pièges : le carton et les billets parlent tous les deux de sotês ; le carton dit « Prenez », pas « prends » ; et parle-t-il vraiment de pain ?",
+        success: "Bien vu ! Pas une faute, de l'encre verte sur un carton… et surtout, l'auteur sait que Fernand s'est blessé à un clou. Lucas, lui, ne l'a jamais su : il est remonté les mains vides. La signature « un sotê » ne prouve rien : n'importe qui peut l'écrire. Et l'étiquette « Lingerie » ne laisse plus beaucoup de doute…",
+        to: 'c4_cartonOk'
+      }
+    },
+
+    c4_cartonOk: { title: "La lingerie",
+      text: [
+        "Deux écritures, deux auteurs. L'étiquette indique la lingerie. Il est temps d'aller frapper à sa porte, avec gentillesse, comme te l'a conseillé M. Delcour."
+      ],
+      clues: ['c4_carton'],
+      prompt: "",
+      choices: [ { label: "Retourner dans la grande salle", to: 'c4_hall' } ]
+    },
+
+    c4_lingerie: { title: "Dans la lingerie",
+      text: [
+        "Tu frappes. Mme Hanne ouvre la porte, une bobine de fil à la main. Elle voit l'étiquette n° 14 dans ta main et sourit doucement. <span class='speech'>« Ah… Tu as trouvé. Entre. »</span> M. Delcour, qui passait dans le couloir, entre avec toi.",
+        "Sur la table, à côté de la machine à coudre, un grand cahier est ouvert : le registre de la lingerie. Mme Hanne y note tout ce qu'elle répare.",
+        C4_REGISTRE
+      ],
+      enigme: { kind: 'heure', duree: true,
+        title: "🧵 Combien de temps ?",
+        question: "Lis le registre. Fernand est arrivé à la lingerie lundi à 22 h 15 et en est reparti jeudi à 7 h. Combien de temps y est-il resté ?",
+        avant: "Au total, il est resté", apres: "à la lingerie.",
+        answer: { h: 56, m: 45 },
+        hint: "Compte d'abord de lundi 22 h 15 à jeudi 22 h 15 : cela fait 3 jours de 24 heures. Mais Fernand est parti jeudi à 7 h, c'est-à-dire plus tôt. Combien de temps y a-t-il entre 7 h et 22 h 15 ? Enlève-le.",
+        success: "56 h 45 min ! De lundi 22 h 15 à jeudi 22 h 15, il y a 3 × 24 = 72 heures. Jeudi 7 h, c'est 15 h 15 min plus tôt. 72 h − 15 h 15 min = 56 h 45 min. Près de deux jours et demi de soins : côté, oreille et écharpe !",
+        to: 'c4_lingerieOk'
+      }
+    },
+
+    c4_lingerieOk: { title: "Le registre",
+      text: [
+        "Tout est écrit, heure par heure. Tu commences à voir toute l'histoire, du lundi soir au jeudi matin. Mais il faut la remettre bien en ordre, avec tout ce que tu as découvert depuis lundi."
+      ],
+      clues: ['c4_registre'],
+      prompt: "",
+      choices: [ { label: "Retourner dans la grande salle", to: 'c4_hall' } ]
+    },
+
+    c4_ordre: { title: "Toute l'histoire",
+      text: [
+        "Tu étales ton carnet sur une table de la grande salle. Du lundi soir au jeudi matin, que s'est-il passé, et dans quel ordre ? Aide-toi du registre, de tes souvenirs et des heures que tu as calculées."
+      ],
+      enigme: { kind: 'order',
+        title: "🧩 Du lundi au jeudi",
+        question: "Remets les sept événements dans l'ordre où ils se sont passés.",
+        items: [
+          "Inès entend la machine à coudre dans la lingerie.",
+          "Lucas dépose le premier billet sur l'étagère.",
+          "Mme Hanne décroche Fernand du clou de la clôture.",
+          "Fernand revient sur son étagère, recousu.",
+          "Lucas oublie Fernand sur la terrasse après le loup-garou.",
+          "Lucas glisse le deuxième billet dans la grille de la grotte.",
+          "Lucas descend sur la terrasse, mais Fernand n'y est plus."
+        ],
+        answer: [4, 2, 6, 1, 0, 5, 3],
+        incomplete: "Touche les <b>7</b> événements, du premier au dernier, avant de valider.",
+        hint: "Cherche les heures : loup-garou jusqu'à 21 h 25 (lundi), ronde de Mme Hanne à 22 h 15, Lucas descend à 22 h 20. Le premier billet ? Souviens-toi du chapitre 1 : les traces de boue rouge vont de la terrasse jusqu'à l'étagère du billet. Lucas l'a donc déposé en remontant de la terrasse, lundi soir. Ensuite, mardi : la machine à coudre à 6 h 30, la grotte vers 10 h 45. Et jeudi, le retour de Fernand.",
+        success: "Parfait ! Lundi : Lucas oublie Fernand (21 h 25), Mme Hanne le décroche (22 h 15), Lucas descend trop tard (22 h 20), puis, la nuit, il dépose le premier billet. Mardi : la machine à coudre (6 h 30), puis le deuxième billet dans la grille (10 h 45-10 h 55). Jeudi : Fernand revient, réparé.",
+        to: 'c4_ordreOk'
+      }
+    },
+
+    c4_ordreOk: { title: "Une seule question",
+      text: [
+        "Tout s'emboite. Il ne reste qu'une question : pourquoi Mme Hanne n'a-t-elle rien dit, et pourquoi a-t-elle signé « un sotê » ?"
+      ],
+      clues: ['c4_ordre'],
+      prompt: "",
+      choices: [ { label: "Retourner dans la grande salle", to: 'c4_hall' } ]
+    },
+
+    c4_hanne: { title: "Mme Hanne",
+      text: [
+        "Dans la lingerie, Mme Hanne s'assied, M. Delcour à côté d'elle. Elle te raconte tout."
+      ],
+      enigme: { kind: 'phrase',
+        title: "🗣️ Pourquoi en secret ?",
+        question: "Touche la phrase qui explique pourquoi Mme Hanne a rendu Fernand en cachette, en signant « un sotê ». Puis valide.",
+        passage: [
+          "« Lundi soir, pendant ma ronde, j'ai trouvé ce petit castor accroché à un clou, tout déchiré. »",
+          "« Je l'ai emporté ici pour le soigner : à la lingerie, on répare tout ce qui est abimé. »",
+          "« Mardi matin, j'ai entendu les enfants parler d'un billet de sotê, et j'ai compris que c'était votre mascotte. »",
+          "« Alors je me suis dit : puisque tout le monde parle des sotês, je vais faire comme dans la légende et le rendre réparé, en cachette, pour vous laisser une belle histoire. »",
+          "« Mais j'aurais dû prévenir votre instituteur tout de suite : je suis désolée de vous avoir inquiétés. »"
+        ],
+        dialogue: true,
+        answer: [3],
+        pieges: { 0: "Cette phrase raconte comment elle a trouvé Fernand. La question demande POURQUOI elle l'a rendu en secret.",
+                  1: "Cette phrase explique pourquoi elle l'a emporté à la lingerie, pas pourquoi elle l'a rendu en cachette.",
+                  2: "Ici, elle comprend que c'est la mascotte. Mais pourquoi choisit-elle de se cacher derrière les sotês ? Lis la phrase suivante.",
+                  4: "Ici, elle regrette et s'excuse. Mais la raison de son choix est dans la phrase d'avant." },
+        hint: "Cherche la phrase qui commence par « Alors… » : c'est elle qui donne la raison.",
+        success: "Bien lu ! Mme Hanne connaissait la légende : un objet qui disparait la nuit et revient réparé, c'est l'œuvre d'un sotê. Elle a voulu offrir à la classe une belle fin d'histoire. Mais elle reconnait qu'elle aurait dû prévenir M. Delcour : pendant trois jours, Lucas et Noah ont eu très peur.",
+        to: 'c4_hanneOk'
+      }
+    },
+
+    c4_hanneOk: { title: "Une belle histoire",
+      text: [
+        "M. Delcour sourit et remercie Mme Hanne pour Fernand. <span class='speech'>« La prochaine fois, prévenez-moi, d'accord ? »</span> Elle hoche la tête, un peu rouge. Tu as maintenant toutes les pièces. Il ne reste qu'à rendre à chacun ce qu'il a fait."
+      ],
+      clues: ['c4_hanne'],
+      prompt: "",
+      choices: [ { label: "Retourner dans la grande salle", to: 'c4_hall' } ]
+    },
+
+    c4_qui: { title: "Qui a fait quoi ?",
+      text: [
+        "Avant la soirée, tu fais le bilan de toute l'enquête, du lundi au jeudi. Pour chaque action, qui l'a faite ? Ton carnet peut t'aider."
+      ],
+      enigme: { kind: 'classify',
+        title: "🧠 Qui a fait quoi ?",
+        question: "Pour chaque action, choisis la personne qui l'a faite.",
+        categories: ["Lucas", "Mme Hanne", "Noah"],
+        items: [
+          { label: "A décroché Fernand du clou de la clôture.", answer: 1 },
+          { label: "A oublié Fernand sur la terrasse.", answer: 0 },
+          { label: "A tout vu de la fenêtre, sans oser le dire.", answer: 2 },
+          { label: "A écrit « Mersi pour le pain ».", answer: 0 },
+          { label: "A recousu l'oreille de Fernand avec de la laine bleue.", answer: 1 },
+          { label: "A dessiné la scène de lundi soir dans son carnet.", answer: 2 },
+          { label: "A glissé un billet dans la grille de la grotte.", answer: 0 }
+        ],
+        hint: "Repense à chaque chapitre : le billet et les cartes postales (chapitres 1 et 3), la grotte (chapitre 2), le témoignage et le dessin de Noah (chapitre 3), le registre de la lingerie (chapitre 4).",
+        success: "Parfait ! Lucas a oublié Fernand, puis, par peur, il a écrit les billets et glissé le deuxième dans la grille. Mme Hanne a décroché Fernand et l'a réparé. Noah a tout vu, l'a dessiné… et a fini par oser parler. Chacun a sa part de l'histoire.",
+        to: 'c4_quiOk'
+      }
+    },
+
+    c4_quiOk: { title: "Prêt pour la soirée",
+      text: [
+        "Le soir tombe. Dans la grande salle, Hugo allume le feu de bois. Toute la classe s'installe. M. Delcour te fait signe : c'est à toi de raconter."
+      ],
+      clues: ['c4_qui'],
+      prompt: "",
+      choices: [ { label: "Retourner dans la grande salle", to: 'c4_hall' } ]
+    },
+
+    c4_soir: { title: "La nuit des Sotês",
+      text: [
+        "Devant le feu, toute la classe se tait. M. Delcour te tend le journal de la classe verte : <span class='speech'>« C'est toi qui écris la dernière page. Que s'est-il vraiment passé cette semaine ? »</span>"
+      ],
+      prompt: "Qu'écris-tu sur la dernière page du journal de la classe verte ?",
+      choices: [
+        { label: "« Les sotês existent vraiment : ils ont emprunté Fernand et l'ont réparé, comme dans la légende. »", to: 'c4_finSotes', accuse: true },
+        { label: "« Mme Hanne a volé Fernand lundi soir, puis elle l'a rendu jeudi pour ne pas être découverte. »", to: 'c4_finVol', accuse: true },
+        { label: "« Lucas a caché Fernand, a écrit les billets et l'a fait réparer en secret à la lingerie. »", to: 'c4_finLucas', accuse: true },
+        { label: "« Hugo a tout organisé, du premier billet jusqu'au retour de Fernand, pour la nuit des Sotês. »", to: 'c4_finHugo', accuse: true },
+        { label: "« Oublié et déchiré, Fernand a été réparé par Mme Hanne ; Lucas, qui avait peur, a inventé les billets. »", to: 'c4_preuves', accuse: true },
+        { label: "Je n'ai pas fini : je retourne enquêter", to: 'c4_hall' }
+      ]
+    },
+
+    c4_preuves: { title: "Tes preuves",
+      text: [
+        "Toute la classe te regarde. Tu ouvres ton carnet et tu racontes, preuve après preuve."
+      ],
+      dynamic: g => listePreuves(g),
+      auto: g => { const n = nbPreuves(g); return n >= 6 ? 'c4_fin' : n >= 4 ? 'c4_moitie' : 'c4_sansPreuve'; },
+      autoLabel: "Voir la réaction de la classe"
+    },
+
+    c4_fin: { title: "La nuit des Sotês",
+      text: [
+        "Quand tu as fini, un grand silence tombe sur la salle. Puis Lucas se lève, les joues rouges : <span class='speech'>« C'est vrai. J'avais peur d'être grondé, alors j'ai inventé les sotês. Pardon à tous… et merci, Noah, d'avoir dit la vérité. »</span> Noah sourit pour la première fois de la semaine.",
+        "Mme Hanne entre alors dans la salle. Zoé a une idée : <span class='speech'>« Dans la légende, on remercie les sotês avec du pain ! »</span> La classe court à la cuisine et revient avec un panier de pain et un grand dessin signé par tous. Mme Hanne en a les larmes aux yeux.",
+        "M. Delcour écrit la dernière page du journal de la classe verte :",
+        "<div class='doc legende'><h4>📖 Journal de la classe verte — jeudi 13 mai</h4>Lundi soir, Fernand a été oublié sur la terrasse et s'est déchiré à un clou. Mme Hanne, la lingère, l'a trouvé et l'a réparé en secret jusqu'à jeudi matin. Lucas, qui avait peur d'être grondé, a inventé des billets de sotês. Notre détective a tout découvert, sans jamais accuser personne sans preuve. Les sotês n'existent peut-être pas… mais à Bévercé, cette semaine, quelqu'un a vraiment réparé en secret ce qui était abimé.</div>",
+        "Hugo te remet un diplôme dessiné à la main : <b>« Détective des Hautes Fagnes »</b>. Et ce soir-là, c'est toi qui gardes Fernand."
+      ],
+      ending: { type: 'win', title: "Bravo, détective ! Tu as séparé la légende de la réalité et rendu à chacun sa part de l'histoire. La Classe verte est terminée… et Fernand dort avec toi !" }
+    },
+
+    c4_moitie: { title: "Pas tout à fait",
+      text: [
+        "Quelques élèves hochent la tête, d'autres froncent les sourcils. M. Delcour te glisse : <span class='speech'>« Ton histoire tient debout, mais il manque des preuves. Pour la dernière page, il faut tout vérifier. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'half', title: "Tu es sur la bonne piste, mais il te faut toutes les preuves. As-tu comparé le carton, lu le registre, remis l'histoire dans l'ordre, écouté Mme Hanne et fait le bilan de qui a fait quoi ?" }
+    },
+
+    c4_sansPreuve: { title: "Sans preuve",
+      text: [
+        "La classe te regarde sans comprendre. M. Delcour secoue doucement la tête : <span class='speech'>« Il te faut des preuves, détective. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'lose', title: "Il te faut des preuves ! Commence par comparer le petit carton avec les billets." }
+    },
+
+    c4_finSotes: { title: "Les sotês existent ?",
+      text: [
+        "Quelques élèves applaudissent, mais M. Delcour lève la main. <span class='speech'>« Une étiquette « Lingerie n° 14 » sur l'écharpe d'un sotê ? Un registre où chaque réparation est notée ? C'est une très jolie légende… mais ton carnet dit autre chose. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'lose', title: "Tu as pris la légende pour la réalité ! L'étiquette et le registre de la lingerie racontent une autre histoire." }
+    },
+
+    c4_finVol: { title: "Une voleuse ?",
+      text: [
+        "Mme Hanne pâlit. M. Delcour fronce les sourcils : <span class='speech'>« Voler ? Elle a trouvé Fernand déchiré sur un clou, pendant sa ronde, et elle l'a réparé ! Elle aurait dû me prévenir, c'est vrai, mais réparer quelqu'un, ce n'est pas le voler. Fais attention aux mots que tu choisis. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'lose', title: "Mme Hanne n'a rien volé : elle a trouvé Fernand abimé et l'a réparé. Choisis des mots justes, qui disent ce que chacun a vraiment fait." }
+    },
+
+    c4_finLucas: { title: "Tout sur Lucas",
+      text: [
+        "Lucas proteste : <span class='speech'>« Mais je ne l'ai pas caché ! »</span> M. Delcour approuve : <span class='speech'>« Lucas a écrit les billets, c'est vrai. Mais il est remonté les mains vides : c'est Mme Hanne qui a trouvé et réparé Fernand. On ne met pas tout sur le dos d'une seule personne. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'half', title: "Lucas a écrit les billets, mais ce n'est pas lui qui a caché ni fait réparer Fernand. Qui l'a décroché du clou ?" }
+    },
+
+    c4_finHugo: { title: "Le grand jeu d'Hugo",
+      text: [
+        "Hugo éclate de rire. <span class='speech'>« J'aurais bien aimé avoir cette idée ! Mais lundi soir, j'étais rentré chez moi depuis 21 h 30… et je ne sais pas coudre. »</span>"
+      ],
+      ending: { backTo: 'c4_hall', type: 'lose', title: "Hugo n'y est pour rien. Relis le registre de la lingerie et souviens-toi de ce que Lucas a avoué au chapitre 3." }
+    }
+  });
+  [[2, "La vallée de la Warche", "1-2"], [3, "La côte de la Ferme Libert", 2], [4, "La nuit des Sotês", 3]].forEach(([n, titre, niveau]) => {
+    if (!CHAPITRES.some(c => c.n === n)) CHAPITRES.push({ n, titre, niveau, pret: false, resume: '', first: null, preuves: [], endings: [] });
+  });
+
+  LCMLEnqueteSerie.lancer({ gameId: 'jeu_enquete_classeverte', cle: 'lcml_enquete_classeverte', emoji: '🌲', titre: "La Classe verte : le secret des Sotês",
+    sousTitre: "Une enquête en classe verte à Bévercé (Malmedy), en 4 chapitres, dont tu es le héros ou l'héroïne", regle: "Pendant la classe verte, la mascotte de la classe a disparu. Légende ou réalité ? Pour le savoir, <b>lis attentivement</b> chaque document et <b>observe chaque image dans ses moindres détails</b> : les indices sont parfois tout petits.", S, CLUES, OBJECTS, CHAPITRES });
+})();
+</script>
+<script src="lcml_copyright.js"></script>
+</body>
+</html>
