@@ -1788,7 +1788,14 @@
       return [];
     }
 
+    // Recopier la liste d'élèves du site n'est PAS une modification des lectures : rien n'est
+    // marqué « modifié » pour la synchro (sinon un navigateur neuf se croyait plus récent que
+    // la version en ligne et l'écrasait à la connexion enseignant — perte des emprunts le 08/12/2026).
     function syncStudentsWithLCML() {
+      cloudSuppress++;
+      try { syncStudentsWithLCMLInner(); } finally { cloudSuppress--; }
+    }
+    function syncStudentsWithLCMLInner() {
       const lcmlList = getLCMLStudentsForClass(currentClass);
       if (!lcmlList || lcmlList.length === 0) {
         return;
@@ -2001,6 +2008,22 @@
     let cloudSuppress = 0;            // > 0 pendant le chargement / l'application d'une version en ligne
     const cloudTimers = {};
     const cloudKnownRemote = {};      // dernier editedAt vu en ligne, par document
+    const cloudOk = {};               // document récupéré/comparé avec succès pendant cette visite
+    const cloudPendingEdit = {};      // modification faite avant cette première synchro
+
+    // Garde-fou (08/12/2026) : nombre d'emprunts (livres « En cours » ou « à rendre ») d'un contenu
+    function cloudLoans(json) {
+      try {
+        const o = JSON.parse(json); let n = 0;
+        Object.values(o.readings || {}).forEach(r => Object.values(r || {}).forEach(x => {
+          if (x && (x.status === 'reading' || x.notReturned)) n++;
+        }));
+        return n;
+      } catch(e) { return 0; }
+    }
+    function cloudReadingsCount(json) {
+      try { let n = 0; Object.values(JSON.parse(json).readings || {}).forEach(r => { n += Object.keys(r || {}).length; }); return n; } catch(e) { return 0; }
+    }
     let cloudListeners = {};
     let cloudStarted = false;
 
@@ -2066,10 +2089,13 @@
     // Appelé par les fonctions d'enregistrement : une vraie modification a eu lieu
     function cloudMarkEdited(docKey) {
       if (cloudSuppress > 0) return;
+      // Connexion enseignant présente mais version en ligne pas encore récupérée : on garde la
+      // modification localement sans se déclarer « plus récent » (la synchro décidera).
+      if (cloudAvailable() && !cloudOk[docKey]) { cloudPendingEdit[docKey] = true; return; }
       const ts = Math.max(Date.now(), (cloudKnownRemote[docKey] || 0) + 1);
       localStorage.setItem(cloudEditKey(docKey), String(ts));
       clearTimeout(cloudTimers[docKey]);
-      cloudTimers[docKey] = setTimeout(() => cloudPush(docKey), 800);
+      cloudTimers[docKey] = setTimeout(() => { delete cloudTimers[docKey]; cloudPush(docKey); }, 800);
       cloudSetStatus('pending');
     }
 
@@ -2080,6 +2106,45 @@
       if (!json) return false;
       const editedAt = cloudLocalEdited(docKey) || Date.now();
       localStorage.setItem(cloudEditKey(docKey), String(editedAt));
+      if (docKey !== 'books') {
+        let remote = null;
+        try {
+          const snap = await p.FB_get(p.FB_ref(p.FB_DB, cloudPath(docKey)));
+          remote = snap.exists() ? snap.val() : null;
+        } catch(e) { console.warn('Récits express : lecture avant envoi refusée', e); cloudSetStatus('error'); return false; }
+        if (remote && remote.json && remote.json !== json) {
+          const rLoans = cloudLoans(remote.json), lLoans = cloudLoans(json);
+          const rCount = cloudReadingsCount(remote.json), lCount = cloudReadingsCount(json);
+          const lostLoans = rLoans >= 3 && lLoans * 2 <= rLoans && rLoans - lLoans >= 3;
+          const lostReadings = rCount >= 10 && lCount * 2 <= rCount;
+          if (lostLoans || lostReadings) {
+            const label = CLASS_LABELS[docKey.replace(/^class_/, '')] || docKey;
+            const ok = confirm(`⚠️ Récits express — classe de ${label}
+
+Cet appareil s'apprête à remplacer les données EN LIGNE (${rLoans} livre(s) emprunté(s) ou à rendre, ${rCount} lecture(s)) par sa version (${lLoans} emprunt(s), ${lCount} lecture(s)).
+
+OK : remplacer quand même.
+Annuler (conseillé) : garder la version en ligne et la charger sur cet appareil.`);
+            if (!ok) {
+              cloudApplyContent(docKey, remote.json, Number(remote.editedAt) || Date.now());
+              cloudOk[docKey] = true;
+              cloudReloadView();
+              cloudSetStatus('ok');
+              return false;
+            }
+          }
+          // Historique en ligne : la version remplacée est gardée (20 dernières)
+          try {
+            const hPath = CLOUD_ROOT + '/history/' + docKey.replace(/^class_/, '');
+            await p.FB_set(p.FB_ref(p.FB_DB, hPath + '/' + (Number(remote.editedAt) || Date.now())), { editedAt: Number(remote.editedAt) || 0, replacedAt: Date.now(), json: remote.json });
+            const hs = await p.FB_get(p.FB_ref(p.FB_DB, hPath));
+            if (hs.exists()) {
+              const keys = Object.keys(hs.val() || {}).sort((a, b) => Number(a) - Number(b));
+              for (const k of keys.slice(0, Math.max(0, keys.length - 20))) await p.FB_set(p.FB_ref(p.FB_DB, hPath + '/' + k), null);
+            }
+          } catch(e) { console.warn('Récits express : historique non enregistré', e); }
+        }
+      }
       try {
         await p.FB_set(p.FB_ref(p.FB_DB, cloudPath(docKey)), { editedAt: editedAt, json: json });
         cloudKnownRemote[docKey] = editedAt;
@@ -2106,6 +2171,7 @@
       const localEd = cloudLocalEdited(docKey);
       if (!remote || !remote.json) {
         // Rien en ligne : on envoie ce que cet appareil connait (s'il connait quelque chose)
+        cloudOk[docKey] = true;
         if (cloudHasContent(docKey)) {
           if (!localEd) localStorage.setItem(cloudEditKey(docKey), String(Date.now()));
           await cloudPush(docKey);
@@ -2117,6 +2183,7 @@
       if (remoteEd > localEd) {
         if (remote.json === cloudLocalContent(docKey)) {
           localStorage.setItem(cloudEditKey(docKey), String(remoteEd));
+          cloudOk[docKey] = true;
           cloudSetStatus('ok');
           return false;
         }
@@ -2126,16 +2193,26 @@
           const label = CLASS_LABELS[docKey.replace(/^class_/, '')] || docKey;
           const ok = confirm(`Récits express — classe de ${label}\n\nDes données sont déjà enregistrées EN LIGNE (dernière modification le ${when}).\n\nOK : remplacer les données de cet appareil par celles en ligne (une copie de sécurité est gardée).\nAnnuler : garder les données de cet appareil et les envoyer en ligne.`);
           if (!ok) {
+            cloudOk[docKey] = true;
             localStorage.setItem(cloudEditKey(docKey), String(Math.max(Date.now(), remoteEd + 1)));
             await cloudPush(docKey);
             return false;
           }
         }
         cloudApplyContent(docKey, remote.json, remoteEd);
+        cloudOk[docKey] = true;
+        delete cloudPendingEdit[docKey];
         cloudSetStatus('ok');
         return true;
       }
-      if (localEd > remoteEd) { await cloudPush(docKey); return false; }
+      cloudOk[docKey] = true;
+      if (localEd > remoteEd || cloudPendingEdit[docKey]) {
+        // Modification faite ici avant la synchro, la version en ligne n'étant pas plus récente
+        if (cloudPendingEdit[docKey] && localEd <= remoteEd) localStorage.setItem(cloudEditKey(docKey), String(remoteEd + 1));
+        delete cloudPendingEdit[docKey];
+        await cloudPush(docKey);
+        return false;
+      }
       cloudSetStatus('ok');
       return false;
     }
@@ -2154,7 +2231,8 @@
       const b = await cloudReconcile('class_' + currentClass);
       if (a || b) cloudReloadView();
       cloudListen();
-      rxListenQuiz();
+      if (cloudOk['class_' + currentClass]) rxListenQuiz();
+      else renderAll();
     }
 
     // Écoute en direct : une modification faite sur un autre appareil arrive ici sans recharger
@@ -2786,6 +2864,7 @@
     }
     function rxApplyQuizToReadings() {
       if (!rxQuiz.loaded || rxQuiz.cls !== currentClass) return false;
+      if (!cloudOk['class_' + currentClass]) return false; // version en ligne pas encore récupérée
       let changed = false;
       Object.keys(rxQuiz.map).forEach(sid => {
         if (!state.students.some(s => s.id === sid)) return;
