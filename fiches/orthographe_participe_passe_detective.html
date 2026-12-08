@@ -171,6 +171,10 @@
     </div>
   </div>
 
+  <div id="resume-box" class="hidden" style="margin-bottom:14px">
+    <button class="play" id="btn-resume" style="background:var(--green);box-shadow:0 12px 24px -10px rgba(58,155,82,.7)">▶️ Reprendre mon enquête <span id="resume-info" style="font-weight:600"></span></button>
+    <div class="bank-info" style="margin-top:8px">ou bien commence une nouvelle enquête :</div>
+  </div>
   <button class="play" id="btn-start">
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5z"/></svg>
     Commencer l'enquête
@@ -425,9 +429,59 @@ function drawRound(){
 /* ---------- État ---------- */
 let S = null;
 
+/* ---------- Enquête en cours gardée sur la tablette (par élève) ---------- */
+// Si l'élève doit ranger la tablette, il retrouve son enquête là où il l'avait laissée.
+const RESUME_MAX_JOURS = 21;
+function resumeKey(){
+  let cls = '', el = '';
+  try { const e = window.parent && window.parent !== window && window.parent.lcmlEleveCourant && window.parent.lcmlEleveCourant(); if (e) { cls = e.cls || ''; el = e.eleve || ''; } } catch (err) {}
+  return 'lcml_pp_cdv_encours_' + cls + '_' + (el || 'anonyme');
+}
+function saveProgress(){
+  if (!S) return;
+  store(resumeKey(), {
+    t: Date.now(), qs: S.qs.map(it => it.s), i: S.i, scoreQ: S.scoreQ,
+    log: S.log.slice(0, S.i).map(r => ({s: r.it.s, ok0: r.ok0, p0: r.p0, ok1: r.ok1, p1: r.p1, ok2: r.ok2, p2: r.p2, ans: r.ans})),
+    cur: {p0: S.cur.p0 || null, p1: S.cur.p1 || null, p2: S.cur.p2 || null}
+  });
+}
+function clearProgress(){ try { localStorage.removeItem(resumeKey()); } catch (e) {} }
+function loadProgress(){
+  const d = store(resumeKey());
+  if (!d || !Array.isArray(d.qs) || !d.qs.length || Date.now() - (d.t || 0) > RESUME_MAX_JOURS * 864e5) return null;
+  const find = txt => BANK.find(it => it.s === txt);
+  const qs = d.qs.map(find);
+  if (qs.some(x => !x) || d.i >= qs.length) return null;          // banque modifiée entre-temps : on oublie
+  const log = (d.log || []).map(r => Object.assign({}, r, {it: find(r.s)}));
+  if (log.some(r => !r.it)) return null;
+  return {qs, i: d.i, scoreQ: d.scoreQ || 0, log, cur: d.cur || {}};
+}
+function resumeRound(){
+  const d = loadProgress();
+  if (!d) { startRound(); return; }
+  S = {qs: d.qs, i: d.i, score: d.scoreQ, log: d.log, saved: false};
+  S.max = S.qs.reduce((t, it) => t + maxPoints(it), 0);
+  $('start').classList.add('hidden'); $('end').classList.add('hidden'); $('game').classList.remove('hidden');
+  showQuestion();
+  // On rejoue les réponses déjà données à cette phrase (le score est recalculé à l'identique)
+  const it = S.qs[S.i];
+  if (d.cur.p0) answer0(d.cur.p0);
+  if (d.cur.p1 && !isEtre(it)) answer1(d.cur.p1);
+  if (d.cur.p2) answer2(d.cur.p2);
+}
+function showResume(){
+  const d = loadProgress();
+  if (!d) { $('resume-box').classList.add('hidden'); return; }
+  const fait = d.i + (d.cur.p2 ? 1 : 0);
+  $('resume-info').textContent = '(' + fait + '/' + d.qs.length + ' phrases faites)';
+  $('resume-box').classList.remove('hidden');
+}
+
 function startRound(){
   S = {qs: drawRound(), i: 0, score: 0, log: [], saved: false};
   S.max = S.qs.reduce((t, it) => t + maxPoints(it), 0);
+  S.scoreQ = 0; S.cur = {};
+  saveProgress();
   $('start').classList.add('hidden'); $('end').classList.add('hidden'); $('game').classList.remove('hidden');
   showQuestion();
 }
@@ -472,6 +526,7 @@ function reveal(id){
 function showQuestion(){
   const it = S.qs[S.i];
   S.cur = {};
+  S.scoreQ = S.score;                         // score au début de cette phrase (pour la reprise)
   $('pill-score').textContent = 'Score : ' + S.score;
   $('pill-count').textContent = 'Phrase : ' + (S.i+1) + '/' + S.qs.length;
   $('sentence').innerHTML = sentenceHTML(it);
@@ -496,6 +551,7 @@ function answer0(k){
     ? `« ${aux} » est une forme du verbe <b>être</b> : le participe passé va s'accorder avec le sujet.`
     : `« ${aux} » est une forme du verbe <b>avoir</b> : cherchons le CDV !`;
   $('note0').innerHTML = noteHTML(ok, 'Bien repéré !', txt);
+  saveProgress();
   if (isEtre(it)) {
     $('num-accord').textContent = '2';
     $('title-accord').textContent = 'Étape 2 — Quel est le bon accord ?';
@@ -524,6 +580,7 @@ function answer1(k){
   $('pill-score').textContent = 'Score : ' + S.score;
   markOpts($('opts1'), it.c, k);
   $('note1').innerHTML = noteHTML(ok, 'Bien vu, détective !', hint1(it));
+  saveProgress();
   $('num-accord').textContent = '3';
   $('title-accord').textContent = 'Étape 3 — Quel est le bon accord ?';
   buildAccord(it);
@@ -568,6 +625,7 @@ function answer2(w){
   $('sentence').innerHTML = sentenceHTML(it, ans, ok);
   $('note2').innerHTML = noteHTML(ok, 'Accord parfait !', explain2(it, ans));
   S.log.push({it, ok0: S.cur.ok0, p0: S.cur.p0, ok1: isEtre(it) ? true : S.cur.ok1, p1: S.cur.p1, ok2: ok, p2: w, ans});
+  saveProgress();
   $('btn-next').textContent = S.i + 1 < S.qs.length ? 'Phrase suivante →' : 'Voir mon résultat →';
   $('next-row').classList.remove('hidden');
   setTimeout(() => $('next-row').scrollIntoView({behavior:'smooth', block:'nearest'}), 120);
@@ -576,10 +634,11 @@ function answer2(w){
 function next(){
   if (!S.cur.p2) return;
   S.i++;
-  if (S.i < S.qs.length) showQuestion(); else finish();
+  if (S.i < S.qs.length) { showQuestion(); saveProgress(); } else finish();
 }
 
 function finish(){
+  clearProgress();                            // enquête terminée : plus rien à reprendre
   const max = S.max;
   $('game').classList.add('hidden'); $('end').classList.remove('hidden');
   $('end-score').textContent = S.score + ' / ' + max;
@@ -630,6 +689,7 @@ function closeRule(){ $('modal').classList.add('hidden'); }
 /* ---------- Démarrage ---------- */
 $('btn-start').addEventListener('click', startRound);
 $('btn-again').addEventListener('click', startRound);
+$('btn-resume').addEventListener('click', resumeRound);
 $('btn-next').addEventListener('click', next);
 $('btn-rule').addEventListener('click', openRule);
 $('btn-rule2').addEventListener('click', openRule);
@@ -641,6 +701,7 @@ const nE0 = BANK.filter(isEtre).length;
 $('bank-info').textContent = BANK.length + ' phrases dans la banque (' + (BANK.length - nE0) + ' avec avoir, ' + nE0 + ' avec être) — ' + ROUND + ' phrases par enquête, jamais les mêmes d\'une enquête à l\'autre.';
 const best0 = store('lcml_pp_cdv_best_pct');
 if (best0) $('record').textContent = '🏅 Ton meilleur score : ' + Math.round(best0 * 100) + ' %';
+showResume();
 </script>
 <script src="../lcml_copyright.js"></script>
 </body>
