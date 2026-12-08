@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Récits express — copies de secours de cet appareil</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #faf8f3; color: #1f2937; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 60px; }
+  h1 { font-size: 1.4rem; margin: 0 0 6px; }
+  .intro { color: #4b5563; margin: 0 0 20px; line-height: 1.45; }
+  .card { background: #fff; border: 2px solid #1f2937; border-radius: 14px; padding: 16px; margin-bottom: 16px; box-shadow: 4px 4px 0 #1f2937; }
+  .card h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  .meta { color: #6b7280; font-size: .9rem; margin-bottom: 10px; }
+  .good { background: #ecfdf5; border-color: #047857; box-shadow: 4px 4px 0 #047857; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: .85rem; }
+  .p-ok { background: #d1fae5; color: #065f46; } .p-no { background: #f3f4f6; color: #6b7280; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; margin-top: 8px; }
+  td, th { text-align: left; padding: 5px 6px; border-bottom: 1px solid #e5e7eb; }
+  button { font: inherit; font-weight: 700; padding: 8px 14px; border-radius: 10px; border: 2px solid #1f2937; background: #fde68a; cursor: pointer; margin-top: 10px; }
+  .empty { color: #6b7280; font-style: italic; }
+</style>
+</head>
+<body>
+<main>
+  <h1>📚 Récits express — copies gardées sur cet appareil</h1>
+  <p class="intro">Cette page lit seulement ce qui est enregistré <strong>dans ce navigateur</strong>. Elle ne se connecte pas et n'envoie rien en ligne.<br>
+  Ouvrez-la <strong>avant</strong> le site sur chaque appareil (TBI, tablette, ordinateur). Si une copie contient des livres « en cours », vous pouvez la télécharger puis la recharger dans Récits express › bouton sauvegarde › « Restaurer ».</p>
+  <div id="out"></div>
+</main>
+<script>
+(function () {
+  const LABELS = { lejoly: 'Mr Lejoly', verryken: 'Mr Verryken' };
+  const out = document.getElementById('out');
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function parse(s) { try { return JSON.parse(s); } catch (e) { return null; } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  function fmt(iso) { if (!iso) return '—'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('fr-BE'); }
+
+  const books = parse(get('tbi_recits_express_books')) || [];
+  const bookName = id => { const b = books.find(x => String(x.id) === String(id)); return b ? `${b.num ? b.num + ' · ' : ''}${b.title}` : 'Livre ' + id; };
+
+  const copies = [];
+  let keys = [];
+  try { keys = Object.keys(localStorage); } catch (e) {}
+  keys.forEach(k => {
+    let m;
+    if ((m = k.match(/^tbi_recits_express_data_(\w+)$/))) {
+      const d = parse(get(k)) || {};
+      copies.push({ label: 'Données actuelles de cet appareil', cls: m[1], when: d.lastUpdated, readings: d.readings || {}, archived: d.archivedStudents || {}, students: parse(get('tbi_recits_students_' + m[1])) || [] });
+    } else if ((m = k.match(/^tbi_recits_backup_class_(\w+)$/))) {
+      const b = parse(get(k)) || {}; const o = parse(b.json) || {};
+      copies.push({ label: 'Copie de sécurité (version remplacée par la synchro)', cls: m[1], when: b.savedAt, readings: o.readings || {}, archived: o.archivedStudents || {}, students: o.students || [] });
+    } else if (k === 'tbi_recits_express_data') {
+      const d = parse(get(k)) || {};
+      copies.push({ label: 'Ancienne sauvegarde (avant les classes séparées)', cls: 'lejoly', when: d.lastUpdated, readings: d.readings || {}, archived: d.archivedStudents || {}, students: parse(get('tbi_roue_students')) || [] });
+    }
+  });
+
+  if (!copies.length) { out.innerHTML = '<div class="card"><p class="empty">Aucune donnée Récits express dans ce navigateur.</p></div>'; return; }
+
+  copies.forEach((c, i) => {
+    const name = sid => { const s = c.students.find(x => String(x.id) === String(sid)); return s ? s.name : (c.archived[sid] || sid); };
+    const loans = []; let total = 0;
+    Object.keys(c.readings).forEach(sid => Object.keys(c.readings[sid] || {}).forEach(bid => {
+      const r = c.readings[sid][bid]; total++;
+      if (r && (r.status === 'reading' || r.notReturned)) loans.push({ who: name(sid), book: bookName(bid), since: r.borrowDate, toReturn: r.status !== 'reading' });
+    }));
+    loans.sort((a, b) => a.who.localeCompare(b.who, 'fr'));
+    const div = document.createElement('div');
+    div.className = 'card' + (loans.length ? ' good' : '');
+    div.innerHTML = `<h2>${esc(c.label)} — classe de ${esc(LABELS[c.cls] || c.cls)}</h2>
+      <div class="meta">Date : ${esc(fmt(c.when))} · ${total} lecture(s) · ${c.students.length} élève(s)</div>
+      <span class="pill ${loans.length ? 'p-ok' : 'p-no'}">${loans.length} livre(s) emprunté(s) ou à rendre</span>
+      ${loans.length ? `<table><tr><th>Élève</th><th>Livre</th><th>Depuis</th></tr>${loans.map(l => `<tr><td>${esc(l.who)}</td><td>${esc(l.book)}${l.toReturn ? ' <em>(lu, à rendre)</em>' : ''}</td><td>${esc(l.since || '—')}</td></tr>`).join('')}</table>
+      <button data-i="${i}">⬇️ Télécharger cette copie (pour « Restaurer »)</button>` : ''}`;
+    out.appendChild(div);
+  });
+
+  out.addEventListener('click', e => {
+    const i = e.target && e.target.dataset ? e.target.dataset.i : undefined;
+    if (i === undefined) return;
+    const c = copies[Number(i)];
+    const data = { application: 'TBI-Waimes-RecitsExpress', version: '2.1', class: c.cls, className: LABELS[c.cls] || c.cls,
+      exportDate: c.when || new Date().toISOString(), students: c.students, readings: c.readings, archivedStudents: c.archived };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    a.download = `recits_express_secours_${c.cls}_${(c.when || '').slice(0, 10) || 'copie'}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+})();
+</script>
+</body>
+</html>
