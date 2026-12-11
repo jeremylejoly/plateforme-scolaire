@@ -13,7 +13,7 @@
  *  ➜ Si vous remplacez une image en gardant le même nom et voulez forcer la mise à jour
  *    immédiate sur les tablettes : incrémenter MEDIA_VERSION.
  */
-const VERSION = 'v953';
+const VERSION = 'v954';
 const MEDIA_VERSION = 'm10';
 
 const CORE_CACHE  = 'lcml-core-'  + VERSION;
@@ -95,6 +95,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   // Autres domaines (Firebase, Google Fonts, Tailwind…) : gestion normale par le navigateur
   if (url.origin !== self.location.origin) return;
+  // Astrelune (/astrelune/) a son propre service worker : ne rien mettre en cache ici (déc. 2026)
+  if (url.pathname.startsWith('/astrelune/')) return;
   // Audio / vidéo (requêtes « Range ») : laisser le navigateur gérer (évite des bugs de lecture sur iPad)
   if (req.headers.has('range') || req.destination === 'audio' || req.destination === 'video') return;
 
