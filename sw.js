@@ -13,7 +13,7 @@
  *  ➜ Si vous remplacez une image en gardant le même nom et voulez forcer la mise à jour
  *    immédiate sur les tablettes : incrémenter MEDIA_VERSION.
  */
-const VERSION = 'v954';
+const VERSION = 'v955';
 const MEDIA_VERSION = 'm10';
 
 const CORE_CACHE  = 'lcml-core-'  + VERSION;

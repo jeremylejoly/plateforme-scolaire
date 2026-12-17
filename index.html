@@ -5070,7 +5070,15 @@ input[type=text].calc-input.incorrect {
   <!-- SCREEN: Astrelune, élève (06/11/2026) : le jeu complet ; il voit l'élève connecté et enregistre sa partie en ligne -->
   <div id="screen-astrelune" class="screen">
     <button class="back-btn" onclick="showScreen(state.role==='teacher'?'screen-teacher-astrelune':'screen-subjects')">← Retour</button>
-    <iframe id="astrelune-jeu" data-lazy-src="../astrelune/index.html" style="width:100%;height:calc(100vh - 60px);height:calc(100dvh - 60px);border:none;border-radius:12px;background:#0a1030;" allow="fullscreen; autoplay" allowfullscreen></iframe>
+    <iframe id="astrelune-jeu" data-astrelune-src="../astrelune/index.html" style="width:100%;height:calc(100vh - 60px);height:calc(100dvh - 60px);border:none;border-radius:12px;background:#0a1030;" allow="fullscreen; autoplay" allowfullscreen></iframe>
+    <!-- (17/12/2026) tablette sans Internet : message clair au lieu d'un écran bleu vide -->
+    <div id="astrelune-hors-ligne" style="display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;min-height:calc(100dvh - 60px);padding:24px;background:#0a1030;border-radius:12px;color:#fff;font-family:'Fredoka',sans-serif;">
+      <div style="font-size:64px;line-height:1">📡</div>
+      <div style="font-size:26px;font-weight:700">Pas de connexion Internet</div>
+      <div style="font-size:18px;max-width:520px;line-height:1.45;font-family:'Inter',sans-serif;">Astrelune a besoin d’Internet pour démarrer.<br>Vérifie que la tablette est connectée au <b>Wi-Fi</b> (le symbole en haut de l’écran), puis touche « Réessayer ».</div>
+      <button class="btn" onclick="ouvrirJeuAstrelune()" style="font-size:18px;padding:10px 22px">🔄 Réessayer</button>
+      <div id="astrelune-hors-ligne-info" style="font-size:13px;opacity:.7;font-family:'Inter',sans-serif;"></div>
+    </div>
   </div>
   <!-- SCREEN: Astrelune, enseignant : le tableau de bord de la classe -->
   <div id="screen-teacher-astrelune" class="screen">
@@ -54482,6 +54490,51 @@ init();
     }).observe(document.body,{attributes:true,attributeFilter:['class'],subtree:true});
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
+})();
+</script>
+
+<script>
+/* ===== ASTRELUNE (17/12/2026) : vérifier la connexion avant d'ouvrir le jeu =====
+   LCML s'ouvre même sans Internet (copie gardée par la tablette), mais Astrelune doit se télécharger.
+   Les tablettes perdaient souvent le Wi-Fi : l'élève voyait un écran bleu vide ou revenait au menu.
+   Le cadre du jeu n'est plus géré par le chargement différé (data-astrelune-src) : on vérifie d'abord la connexion,
+   sinon un message le dit. En quittant l'écran, le jeu est déchargé (ce qui envoie la partie), comme avant. */
+async function ouvrirJeuAstrelune(){
+  var f = document.getElementById('astrelune-jeu'), m = document.getElementById('astrelune-hors-ligne'), sc = document.getElementById('screen-astrelune');
+  if (!f || !m || !sc) return;
+  var n = ouvrirJeuAstrelune.n = (ouvrirJeuAstrelune.n || 0) + 1;
+  var info = document.getElementById('astrelune-hors-ligne-info'); if (info) info.textContent = 'Vérification de la connexion…';
+  var ok = navigator.onLine !== false;
+  if (ok) {
+    try {
+      var c = new AbortController(), t = setTimeout(function(){ c.abort(); }, 8000);
+      var r = await fetch(new URL(f.getAttribute('data-astrelune-src'), location.href).href + '?verif=' + Date.now(), { cache: 'no-store', signal: c.signal });
+      clearTimeout(t); ok = r.ok;
+    } catch (e) { ok = false; }
+  }
+  if (n !== ouvrirJeuAstrelune.n || !sc.classList.contains('active')) return; // l'élève a quitté l'écran entre-temps
+  if (!ok) {
+    f.setAttribute('src', 'about:blank'); f.style.display = 'none'; m.style.display = 'flex';
+    if (info) info.textContent = 'Dernier essai : ' + new Date().toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return;
+  }
+  m.style.display = 'none'; f.style.display = '';
+  var cur = f.getAttribute('src'); if (!cur || cur === 'about:blank') f.setAttribute('src', f.getAttribute('data-astrelune-src'));
+}
+(function(){
+  function suivre(){
+    var sc = document.getElementById('screen-astrelune'); if (!sc) return;
+    var actif = sc.classList.contains('active');
+    new MutationObserver(function(){
+      var a = sc.classList.contains('active'); if (a === actif) return; actif = a;
+      if (a) ouvrirJeuAstrelune();
+      else { ouvrirJeuAstrelune.n = (ouvrirJeuAstrelune.n || 0) + 1; var f = document.getElementById('astrelune-jeu'); if (f) f.setAttribute('src', 'about:blank'); }
+    }).observe(sc, { attributes: true, attributeFilter: ['class'] });
+    if (actif) ouvrirJeuAstrelune();
+    // la connexion revient pendant que le message est affiché : on réessaie tout seul
+    window.addEventListener('online', function(){ var m = document.getElementById('astrelune-hors-ligne'); if (sc.classList.contains('active') && m && m.style.display !== 'none') ouvrirJeuAstrelune(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', suivre); else suivre();
 })();
 </script>
 
